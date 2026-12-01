@@ -1,11 +1,12 @@
 import calendar as pycal
+import json
 from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Case, Count, F, IntegerField, Q, When
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -17,7 +18,14 @@ from accounts.models import User
 from . import services
 from .forms import ActivityForm, DiscoveryFilterForm
 from .models import Activity, Category, Participation
+from .ratelimit import too_many
 from .services import ActivityError
+from .suggestions import (
+    MISSING_MODEL_NOTE,
+    RATE_LIMIT_NOTE,
+    allowed_invitee_queryset,
+    suggest_for_group,
+)
 
 TABS = [
     ("all", "All"), ("created", "Created by me"), ("joined", "Joined"),
@@ -165,7 +173,65 @@ def create(request):
         activity.save()
         messages.success(request, "Your activity is live! Invite some friends to get things going.")
         return redirect("activities:detail", pk=activity.pk)
-    return render(request, "activities/activity_form.html", {"form": form, "activity": None})
+    return render(request, "activities/activity_form.html", {
+        "form": form, "activity": None, "invitable_users": allowed_invitee_queryset(request.user),
+    })
+
+
+@login_required
+@require_POST
+def suggest_activities(request):
+    """Login-required, rate-limited JSON endpoint for create-page suggestions.
+
+    Re-validates invitee ids against what the organizer may invite; returns
+    aggregate top-3 suggestions only; never breaks the page on missing model.
+    """
+    key = f"suggest_activities:{request.user.pk}"
+    if too_many(key, limit=20, window_seconds=60):
+        return JsonResponse({"ok": False, "note": RATE_LIMIT_NOTE, "suggestions": []}, status=429)
+
+    data = {}
+    if request.content_type == "application/json":
+        try:
+            data = json.loads(request.body.decode("utf-8") or "{}")
+            if not isinstance(data, dict):
+                data = {}
+        except (ValueError, UnicodeDecodeError):
+            data = {}
+
+    def field(name, default=""):
+        if request.POST.get(name) not in (None, ""):
+            return request.POST.get(name)
+        value = data.get(name, default)
+        return value if value not in (None, "") else default
+
+    invitee_ids = request.POST.getlist("invitee_ids")
+    if not invitee_ids:
+        invitee_ids = request.POST.getlist("user_ids")
+    if not invitee_ids:
+        raw = data.get("invitee_ids") or data.get("user_ids") or []
+        invitee_ids = raw if isinstance(raw, list) else [raw]
+
+    raw_group = field("group_size", "")
+    try:
+        group_size = int(raw_group) if str(raw_group).strip() else None
+    except (TypeError, ValueError):
+        group_size = None
+    if group_size is not None and group_size < 0:
+        group_size = None
+
+    try:
+        ok, suggestions, note = suggest_for_group(
+            request.user,
+            invitee_ids=invitee_ids,
+            group_size=group_size,
+            area=str(field("area", "") or ""),
+            top_n=3,
+        )
+    except Exception:
+        ok, suggestions, note = False, [], MISSING_MODEL_NOTE
+
+    return JsonResponse({"ok": ok, "suggestions": suggestions, "note": note})
 
 
 @login_required

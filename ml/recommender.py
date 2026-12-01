@@ -61,11 +61,12 @@ def _positive_index(model):
 def _reason(features, is_outdoor):
     """Short, honest reason from the strongest matched signal."""
     # Concrete signals only; area_match is often constant and kept as a model feature.
+    # Aggregate only: no counts, no detail that points at any one person.
     candidates = [
-        ("interest_match", "Matches what you enjoy"),
-        ("schedule_fit", "Fits when you're free"),
-        ("budget_fit", "Fits your budget"),
-        ("group_fit", "Suits your group size"),
+        ("interest_match", "Matches what most of the group enjoys"),
+        ("schedule_fit", "Fits most of the group's availability"),
+        ("budget_fit", "Fits the group's budget"),
+        ("group_fit", "Suits the group's size"),
     ]
     best = max(candidates, key=lambda pair: features.get(pair[0], 0.0))
     if features.get(best[0], 0.0) >= 0.75:
