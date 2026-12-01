@@ -1,0 +1,33 @@
+{% extends "base_auth.html" %}
+{% load static %}
+{% block title %}Login code · {{ SITE_NAME }}{% endblock %}
+{% block auth_icon %}<div class="auth-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="#i-lock"/></svg></div>{% endblock %}
+{% block auth_title %}Enter your login code{% endblock %}
+{% block auth_lead %}We sent a 6-digit code to <strong>{{ masked_email }}</strong>. Enter it to {% if is_enable %}turn on two-step sign-in{% else %}finish signing in{% endif %}.{% endblock %}
+{% block auth_body %}
+{% if not has_code %}
+<div class="alert alert-error" role="alert" aria-live="polite">
+  <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+  <span>We couldn't send your login code. Use “Resend code” to try again.</span>
+</div>
+{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {% include "includes/_form_errors.html" %}
+  {% include "includes/_field.html" with field=form.code %}
+  <p class="help expiry" data-expires-in="{{ expires_in }}">
+    {% if expires_in %}Code expires in <strong data-expiry-time></strong>.{% else %}Your latest code has expired. Request a new one below.{% endif %}
+  </p>
+  <button type="submit" class="btn btn-primary btn-block">{% if is_enable %}Confirm and turn on{% else %}Sign in{% endif %}</button>
+</form>
+<form method="post" action="{% url 'accounts:twofa_resend' %}" class="resend-form">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-ghost btn-block" data-resend data-resend-wait="{{ resend_wait }}">Resend code</button>
+</form>
+{# POST so cancelling a pending login cannot be triggered by a GET link. #}
+<form method="post" action="{% url 'accounts:twofa_cancel' %}" class="resend-form">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-ghost btn-block">{% if is_enable %}Back to settings{% else %}Back to log in{% endif %}</button>
+</form>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/verify.js' %}" defer></script>{% endblock %}

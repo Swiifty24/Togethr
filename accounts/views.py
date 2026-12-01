@@ -23,7 +23,7 @@ from .services import (
     EmailSendError, ResendThrottled, VerificationError, issue_verification_code, log_activity, notify,
     password_reset_throttled, resend_wait_seconds, verify_code,
 )
-from .utils import get_client_ip, home_url_for, mask_email
+from .utils import clear_twofa, get_client_ip, home_url_for, mask_email, pending_twofa, start_twofa
 
 PENDING_SESSION_KEY = "pending_verification_user_id"
 
@@ -192,6 +192,112 @@ def resend_code(request):
     return redirect("accounts:verify")
 
 
+def _twofa_on(user):
+    """Two-step sign-in is opt-in, per user, and off by default."""
+    return user.profile.two_factor_enabled
+
+
+def issue_login_code(request, user):
+    """Issue a code with the shared helpers; a send failure never locks the user out."""
+    try:
+        issue_verification_code(user, request=request)
+    except (ResendThrottled, EmailSendError):
+        messages.error(request, "We couldn't send your login code. Use “Resend code” to try again.")
+        return False
+    messages.info(request, f"We sent a 6-digit code to {mask_email(user.email)}.")
+    return True
+
+
+def _twofa_context(request):
+    """Validate the short-lived pending record before showing/using a code page."""
+    pending = pending_twofa(request)
+    if not pending:
+        return None, None
+    user = User.objects.filter(pk=pending.get("pk")).first()
+    if user is None:
+        clear_twofa(request)
+        return None, None
+    if pending.get("purpose") == "enable":
+        if not request.user.is_authenticated or request.user.pk != user.pk:
+            clear_twofa(request)
+            return None, None
+    elif request.user.is_authenticated:  # a signed-in browser must not switch accounts here
+        clear_twofa(request)
+        return None, None
+    return pending, user
+
+
+@never_cache
+def twofa_code(request):
+    pending, user = _twofa_context(request)
+    if pending is None:
+        messages.info(request, "Sign in to continue.")
+        return redirect("accounts:login")
+
+    form = VerificationCodeForm(request.POST or None)
+    latest = user.verifications.first()
+    expires_in = 0
+    if latest and latest.consumed_at is None:
+        expires_in = max(0, int((latest.expires_at - timezone.now()).total_seconds()))
+    has_code = user.verifications.filter(consumed_at__isnull=True).exists()
+
+    if request.method == "POST" and form.is_valid():
+        try:
+            verify_code(user, form.cleaned_data["code"])
+        except VerificationError as exc:
+            form.add_error("code", exc.message)
+        else:
+            clear_twofa(request)
+            if pending.get("purpose") == "enable":
+                profile = user.profile
+                profile.two_factor_enabled = True
+                profile.save(update_fields=["two_factor_enabled"])
+                log_activity(ActivityLog.TWOFA_ENABLED, user=user, request=request,
+                             description="Two-step sign-in turned on")
+                notify(user, "Two-step sign-in turned on",
+                       "You'll need an email code after entering your password from now on.",
+                       Notification.SUCCESS)
+                messages.success(request, "Two-step sign-in is now on.")
+                return redirect("members:settings")
+
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            if not pending.get("remember"):
+                request.session.set_expiry(0)
+            log_activity(ActivityLog.LOGIN, user=user, request=request, description="Signed in with a login code")
+            messages.success(request, f"Welcome back, {user.get_short_name()}!")
+            return redirect(pending.get("next") or home_url_for(user))
+
+    return render(request, "accounts/twofa_code.html", {
+        "form": form,
+        "masked_email": mask_email(user.email),
+        "expires_in": expires_in,
+        "resend_wait": resend_wait_seconds(user),
+        "has_code": has_code,
+        "is_enable": pending.get("purpose") == "enable",
+    })
+
+
+@require_POST
+@never_cache
+def twofa_resend(request):
+    pending, user = _twofa_context(request)
+    if pending is None:
+        return redirect("accounts:login")
+    if issue_login_code(request, user):
+        messages.success(request, f"A new code is on its way to {mask_email(user.email)}. Older codes no longer work.")
+    return redirect("accounts:twofa_code")
+
+
+@require_POST
+@never_cache
+def twofa_cancel(request):
+    pending = pending_twofa(request)
+    purpose = pending.get("purpose") if pending else "login"
+    clear_twofa(request)
+    messages.info(request, "Code sign-in cancelled.")
+    return redirect("members:settings" if purpose == "enable" else "accounts:login")
+
+
 def _safe_next(request):
     target = request.POST.get("next") or request.GET.get("next") or ""
     if target and url_has_allowed_host_and_scheme(
@@ -207,6 +313,14 @@ def login_view(request):
     if request.method == "POST":
         if form.is_valid():
             user = form.user
+            if _twofa_on(user):
+                start_twofa(
+                    request, user, "login", next_url=_safe_next(request),
+                    remember=bool(form.cleaned_data.get("remember_me")),
+                )
+                # No login() until the code is checked; 2FA OFF keeps the old path.
+                issue_login_code(request, user)
+                return redirect("accounts:twofa_code")
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             if not form.cleaned_data["remember_me"]:
                 request.session.set_expiry(0)  # session ends when the browser closes
@@ -235,6 +349,7 @@ def login_view(request):
 def logout_view(request):
     if request.user.is_authenticated:
         log_activity(ActivityLog.LOGOUT, user=request.user, request=request, description="Signed out")
+    clear_twofa(request)
     logout(request)
     messages.success(request, "You've been signed out.")
     return redirect("core:landing")

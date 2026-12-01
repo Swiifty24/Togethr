@@ -64,6 +64,26 @@ class ProfileForm(StyledFormMixin, forms.Form):
         return self.user
 
 
+class TwoFactorToggleForm(StyledFormMixin, forms.Form):
+    """Changing the opt-in setting always asks for the current password."""
+
+    current_password = forms.CharField(
+        label="Current password", strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        self.style_fields()
+
+    def clean_current_password(self):
+        password = self.cleaned_data["current_password"]
+        if not self.user.check_password(password):
+            raise ValidationError("Enter your current password to change two-step sign-in.")
+        return password
+
+
 class ChangePasswordForm(StyledFormMixin, PasswordChangeForm):
     """Django's PasswordChangeForm: checks the old password and runs every password validator."""
 
