@@ -1,0 +1,14 @@
+<div class="login-modal" data-login-prompt-overlay hidden>
+  <div class="login-modal__card" role="dialog" aria-modal="true" aria-labelledby="login-prompt-title" aria-describedby="login-prompt-text" tabindex="-1" data-login-prompt-dialog>
+    <button type="button" class="icon-btn login-modal__close" data-login-prompt-close aria-label="Close dialog">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+    </button>
+    <h2 id="login-prompt-title" class="login-modal__title">Log in to continue</h2>
+    <p id="login-prompt-text" class="login-modal__text">Home is private to Togethr members. Log in or create an account to see your activities.</p>
+    <div class="login-modal__actions">
+      <a class="btn btn-primary" href="{% url 'accounts:login' %}?next={% url 'activities:home' %}">Log in</a>
+      <a class="btn btn-secondary" href="{% url 'accounts:register' %}">Sign up</a>
+      <button type="button" class="btn btn-ghost" data-login-prompt-close>Not now</button>
+    </div>
+  </div>
+</div>

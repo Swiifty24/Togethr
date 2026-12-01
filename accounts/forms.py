@@ -56,6 +56,14 @@ def identifier_taken(identifier, exclude_pk=None):
 
 
 class RegistrationForm(StyledFormMixin, forms.Form):
+    # The register template shows these fields over three steps. It is still one
+    # form and one POST; the step list only decides which panel is shown first.
+    STEPS = (
+        ("Account", ("full_name", "username")),
+        ("Profile", ("email",)),
+        ("Security", ("password1", "password2")),
+    )
+
     full_name = forms.CharField(
         label="Full name", max_length=150, validators=[MinLengthValidator(2)],
         help_text="At least 2 characters. Shown on your profile and activities.",
@@ -88,6 +96,13 @@ class RegistrationForm(StyledFormMixin, forms.Form):
 
     def clean_full_name(self):
         return " ".join(self.cleaned_data["full_name"].split())
+
+    def first_step_with_errors(self):
+        """1-based step to reopen when a POST fails (1 if nothing is wrong)."""
+        for index, (_, names) in enumerate(self.STEPS, start=1):
+            if any(name in self.errors for name in names):
+                return index
+        return 1
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()

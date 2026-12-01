@@ -3,16 +3,20 @@ import smtplib
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth import views as auth_views
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .decorators import anonymous_required
 from .forms import (
     LoginForm, PasswordResetConfirmForm, PasswordResetRequestForm, RegistrationForm, VerificationCodeForm,
+    identifier_taken,
 )
 from .models import ActivityLog, Notification, User
 from .services import (
@@ -68,7 +72,76 @@ def register(request):
         if _send_code(request, user):
             messages.success(request, f"We sent a 6-digit code to {mask_email(user.email)}.")
         return redirect("accounts:verify")
-    return render(request, "accounts/register.html", {"form": form})
+    # A failed POST reopens the step that holds the first error, so a taken
+    # username sends the user back to step 1 instead of an empty-looking form.
+    return render(request, "accounts/register.html", {
+        "form": form,
+        "start_step": form.first_step_with_errors() if request.method == "POST" else 1,
+    })
+
+
+# The registration lookup endpoints are only a convenience for the page: the
+# final POST validates the whole form again.
+CHECK_LIMIT = 30  # per IP per minute, per lookup; normal typing stays far below it
+CHECK_WINDOW = 60  # seconds
+
+
+def _rate_limited(request, name):
+    """Shared per-IP throttle for the username and email lookup endpoints."""
+    ip = get_client_ip(request) or "unknown"
+    cache_key = f"accounts:{name}-check:{ip}"
+    count = cache.get(cache_key, 0)
+    if count >= CHECK_LIMIT:
+        return True
+    cache.set(cache_key, count + 1, CHECK_WINDOW)
+    return False
+
+
+def _check_value(request, name, *, empty_message, taken_message, available_message):
+    """Validate with the real form field, then reuse the form's taken check."""
+    if _rate_limited(request, name):
+        return JsonResponse({
+            name: "", "available": False,
+            "message": f"Too many {name} checks. Please wait a minute and try again.",
+        }, status=429)
+
+    value = (request.GET.get(name) or "").strip()
+    if not value:
+        return JsonResponse({name: value, "available": False, "message": empty_message})
+
+    field = RegistrationForm().fields[name]
+    try:
+        value = field.clean(value)
+    except ValidationError as exc:
+        return JsonResponse({name: value, "available": False, "message": " ".join(exc.messages)})
+
+    if identifier_taken(value):
+        return JsonResponse({name: value, "available": False, "message": taken_message})
+    return JsonResponse({name: value, "available": True, "message": available_message})
+
+
+@anonymous_required
+@require_GET
+@never_cache
+def check_username(request):
+    return _check_value(
+        request, "username",
+        empty_message="Enter a username to check.",
+        taken_message="That username is already taken or is another account's email address.",
+        available_message="That username is available.",
+    )
+
+
+@anonymous_required
+@require_GET
+@never_cache
+def check_email(request):
+    return _check_value(
+        request, "email",
+        empty_message="Enter an email address to check.",
+        taken_message="An account with this email already exists.",
+        available_message="That email address is available.",
+    )
 
 
 @anonymous_required

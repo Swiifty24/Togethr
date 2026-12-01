@@ -13,6 +13,7 @@
         {% else %}
           <a class="btn btn-primary btn-lg" href="{% url 'accounts:register' %}">Get started</a>
           <a class="btn btn-secondary btn-lg" href="{% url 'accounts:login' %}">Log in</a>
+          <a class="btn btn-ghost btn-lg" href="{% url 'activities:home' %}" data-login-prompt>Go to Home</a>
         {% endif %}
       </div>
       <p class="hero-note">Free to join. Every address is confirmed with a one-time code.</p>

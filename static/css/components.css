@@ -198,3 +198,28 @@ textarea.input { resize: vertical; min-height: 110px; }
   .table-stack .cell-actions { justify-content: flex-start; padding-top: 10px; }
   .table-stack .row-empty td { display: block; text-align: center; }
 }
+
+/* ---- Login prompt modal (visitors clicking "Go to Home") ---- */
+.login-modal {
+  position: fixed; inset: 0; z-index: 80;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: var(--backdrop);
+}
+.login-modal[hidden] { display: none; }
+.login-modal__card {
+  position: relative; width: 100%; max-width: 420px;
+  padding: 28px 20px 20px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow);
+}
+.login-modal__close { position: absolute; top: 8px; right: 8px; }
+.login-modal__title { margin: 0 0 8px; padding-right: 36px; font-size: 1.25rem; }
+.login-modal__text { margin: 0 0 20px; color: var(--text-secondary); font-size: .95rem; }
+.login-modal__actions { display: grid; gap: 10px; }
+.login-modal__actions .btn { width: 100%; }
+
+@media (min-width: 480px) {
+  .login-modal__card { padding: 28px; }
+  .login-modal__actions { display: flex; flex-wrap: wrap; }
+  .login-modal__actions .btn { width: auto; }
+}

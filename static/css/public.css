@@ -93,6 +93,33 @@
   .auth-card { padding: 26px 20px; border-radius: var(--radius); }
 }
 
+/* ---- Register: three steps in one form ---- */
+.step-progress { display: none; }
+.steps-ready .step-progress { display: block; margin-bottom: 20px; }
+.steps-ready .step-count { margin: 0 0 8px; font-size: .84rem; font-weight: 700; color: var(--text-secondary); }
+.step-dots { display: flex; gap: 6px; }
+.step-dot { flex: 1 1 0; height: 6px; border-radius: 999px; background: var(--border-strong); transition: background-color .2s; }
+.step-dot.is-active, .step-dot.is-done { background: var(--primary); }
+.step { border: 0; padding: 0; margin: 0; min-width: 0; }
+.step[hidden] { display: none; }
+.step-title { font-size: 1.05rem; margin: 0 0 4px; }
+.step-hint { font-size: .87rem; color: var(--text-secondary); margin: 0 0 18px; }
+.step-status { display: none; text-align: center; }
+.step-status.has-message { display: block; }
+.step-status.is-ok { color: var(--success-text); }
+.step-status.is-checking { color: var(--text-secondary); font-weight: 600; }
+.step-actions { display: flex; gap: 10px; }
+.step-actions .btn { flex: 1 1 0; min-width: 0; min-height: 48px; }
+.step-actions .btn[hidden] { display: none; }
+.steps-ready .step:not([hidden]) { animation: step-in .18s ease-out; }
+@keyframes step-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .steps-ready .step:not([hidden]) { animation: none; }
+}
+
 /* ---- Error pages ---- */
 .error-page { max-width: 560px; margin: 0 auto; padding: 72px 24px 88px; text-align: center; }
 .error-code { font-size: clamp(4.5rem, 3rem + 8vw, 8rem); font-weight: 800; line-height: 1; letter-spacing: -0.04em; margin: 0 0 12px;

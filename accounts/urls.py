@@ -6,6 +6,8 @@ app_name = "accounts"
 
 urlpatterns = [
     path("register/", views.register, name="register"),
+    path("check-username/", views.check_username, name="check_username"),
+    path("check-email/", views.check_email, name="check_email"),
     path("verify/", views.verify_email, name="verify"),
     path("verify/resend/", views.resend_code, name="resend_code"),
     path("login/", views.login_view, name="login"),

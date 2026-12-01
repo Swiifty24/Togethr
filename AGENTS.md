@@ -71,3 +71,13 @@ literal brand values because CSS variables do not apply in those contexts.
 
 ## Skills (in .agents/skills/)
 event-invite-app, admin-panel, web-privacy-auth, web-ui-from-design
+
+## Token-saving rules (always)
+- Search first (grep/glob), then read only the files and line ranges you need.
+  Never open: venv/, media/, migrations/, .env, big CSS/JS, _her_source/.
+- Do not re-read files you already read this session.
+- Do not print whole files back. Report changed file names plus a one-line reason.
+- Plan: max 8 bullets. Final report: max 10 lines. No explanations I did not ask for.
+- One phase per session. Do not start the next phase.
+- Feature tasks may edit .py files, but only what the task needs. Never run
+  migrations or pip install; give me the commands.
