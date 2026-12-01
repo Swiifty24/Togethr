@@ -33,6 +33,10 @@
     {% include "includes/_field.html" with field=form.min_participants %}
     {% include "includes/_field.html" with field=form.max_participants %}
   </div>
+  <div class="form-grid">
+    {% include "includes/_field.html" with field=form.budget %}
+    {% include "includes/_field.html" with field=form.group_size %}
+  </div>
   <div class="field{% if form.cover_image.errors %} has-error{% endif %}">
     <label for="{{ form.cover_image.id_for_label }}">{{ form.cover_image.label }}</label>
     {% if activity and activity.cover_image %}<div class="current-cover">{% include "includes/_cover.html" with a=activity cls="cover-thumb" %}<span class="muted small">Current image</span></div>{% endif %}

@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from accounts.forms import StyledFormMixin
 
+from .choices import BUDGET_CHOICES, GROUP_SIZE_CHOICES
 from .models import Activity, Category, Participation
 
 MAX_IMAGE_MB = 5
@@ -17,17 +18,20 @@ class ActivityForm(StyledFormMixin, forms.ModelForm):
         model = Activity
         fields = [
             "title", "description", "cover_image", "category", "date", "start_time", "end_time",
-            "location", "min_participants", "max_participants", "visibility",
+            "location", "min_participants", "max_participants", "budget", "group_size", "visibility",
         ]
         labels = {
             "title": "Activity title", "cover_image": "Cover image", "date": "Date",
             "start_time": "Start time", "end_time": "End time (optional)",
             "min_participants": "Minimum participants", "max_participants": "Maximum participants (optional)",
+            "budget": "Estimated budget per person", "group_size": "Expected group size",
             "visibility": "Who can find it?",
         }
         help_texts = {
-            "min_participants": "The activity is confirmed once this many people join.",
+            "min_participants": "The minimum needed to confirm it, not your expected group size.",
             "max_participants": "Leave empty for no limit.",
+            "budget": "A rough per-person range only.",
+            "group_size": "About how many people you expect: 2–4, 5–8 or 9+.",
             "cover_image": "JPG, PNG or WebP, up to 5 MB.",
         }
         widgets = {

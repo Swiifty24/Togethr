@@ -6,6 +6,8 @@ from django.contrib.auth.models import UserManager as DjangoUserManager
 from django.db import models
 from django.utils import timezone
 
+from activities.choices import BUDGET_CHOICES, GROUP_SIZE_CHOICES
+
 
 class UserManager(DjangoUserManager):
     """
@@ -100,6 +102,11 @@ class Profile(models.Model):
     avatar = models.ImageField(upload_to="avatars/", blank=True)
     updated_at = models.DateTimeField(auto_now=True)
     two_factor_enabled = models.BooleanField(default=False)  # opt-in email-code 2FA
+    # Optional recommender preferences; blank for everyone until they choose.
+    interests = models.JSONField(default=list, blank=True)  # INTERESTS keys
+    availability = models.JSONField(default=list, blank=True)  # AVAILABILITY_CHOICES keys
+    budget = models.CharField(max_length=20, choices=BUDGET_CHOICES, blank=True, default="")
+    group_size = models.CharField(max_length=20, choices=GROUP_SIZE_CHOICES, blank=True, default="")
 
     def __str__(self):
         return f"Profile of {self.user.username}"
