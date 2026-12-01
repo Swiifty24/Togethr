@@ -135,3 +135,9 @@
 .footer-inner p { margin: 0; font-size: .92rem; color: var(--muted-text); }
 .footer-inner .brand { font-size: 1.05rem; }
 .footer-inner .logo-mark { width: 26px; height: 26px; }
+
+/* Keep the text-link Log in on the same 44px target as the buttons. */
+.nav-actions .link-sm { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+@media (max-width: 1024px) { .nav-actions .link-sm { width: 100%; } }
+/* Push Features + Log in to the right side of the navbar. */
+.nav-actions { margin-left: auto; }
