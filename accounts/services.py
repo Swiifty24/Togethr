@@ -2,10 +2,12 @@
 import logging
 import secrets
 import smtplib
+import socket
 from datetime import timedelta
 from math import ceil
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.template.loader import render_to_string
@@ -16,6 +18,55 @@ from .models import ActivityLog, EmailVerification, Notification
 from .utils import get_client_ip
 
 logger = logging.getLogger(__name__)
+
+
+# --------------------------------------------------------------------------
+# Connectivity (checked before anything that sends an email)
+# --------------------------------------------------------------------------
+INTERNET_CACHE_KEY = "togethr.internet.check"
+INTERNET_CACHE_SECONDS = 10
+INTERNET_TIMEOUT_SECONDS = 3
+# Cloudflare DNS: a well-known host used to tell "no internet" from "mail is down".
+FALLBACK_HOST = "one.one.one.one"
+FALLBACK_PORT = 53
+OFFLINE_MESSAGE = "No internet connection. Please check your connection and try again."
+MAIL_DOWN_MESSAGE = "We can't reach the email service right now. Please try again in a moment."
+
+
+def _tcp_reachable(host, port):
+    try:
+        with socket.create_connection((host, int(port)), timeout=INTERNET_TIMEOUT_SECONDS):
+            return True
+    except (OSError, ValueError) as exc:
+        logger.info("Connectivity check: cannot reach %s:%s (%s)", host, port, exc)
+        return False
+
+
+def internet_available():
+    """
+    Return ``(can_send_email, user_message)``. Results are cached for 10 seconds
+    so repeated clicks do not each wait for the TCP timeout. The real reason for
+    a failure is logged; callers only show the safe message.
+    """
+    if not getattr(settings, "REQUIRE_INTERNET_CHECK", True):
+        return True, ""
+    cached = cache.get(INTERNET_CACHE_KEY)
+    if cached is not None:
+        return cached
+
+    if _tcp_reachable(settings.EMAIL_HOST, settings.EMAIL_PORT):
+        result = (True, "")
+    elif _tcp_reachable(FALLBACK_HOST, FALLBACK_PORT):
+        logger.warning("Connectivity check: mail host %s:%s is unreachable", settings.EMAIL_HOST, settings.EMAIL_PORT)
+        result = (False, MAIL_DOWN_MESSAGE)
+    else:
+        logger.warning(
+            "Connectivity check: no internet (mail %s:%s, fallback %s:%s)",
+            settings.EMAIL_HOST, settings.EMAIL_PORT, FALLBACK_HOST, FALLBACK_PORT,
+        )
+        result = (False, OFFLINE_MESSAGE)
+    cache.set(INTERNET_CACHE_KEY, result, INTERNET_CACHE_SECONDS)
+    return result
 
 
 # --------------------------------------------------------------------------

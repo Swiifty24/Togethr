@@ -48,6 +48,7 @@ class TwoFactorDefaultsTests(TestCase):
         self.assertNotIn(TWOFA_SESSION_KEY, self.client.session)
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)
 class TwoFactorSettingsTests(TestCase):
     def setUp(self):
         self.user = make_user()
@@ -114,6 +115,7 @@ class TwoFactorSettingsTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)
 class TwoFactorLoginTests(TestCase):
     def setUp(self):
         self.user = make_user(enabled=True)

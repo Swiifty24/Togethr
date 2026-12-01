@@ -22,7 +22,7 @@
   {% block body %}
     {% include "includes/_public_nav.html" %}
     <main id="main" class="public-main">
-      <div class="container">{% include "includes/_messages.html" %}</div>
+      <div class="container">{% include "includes/_offline_banner.html" %}{% include "includes/_messages.html" %}</div>
       {% block content %}{% endblock %}
     </main>
     {% include "includes/_footer.html" %}
@@ -31,6 +31,7 @@
     {% include "includes/_login_prompt_modal.html" %}
   {% endif %}
   <script src="{% static 'js/ui.js' %}" defer></script>
+  <script src="{% static 'js/internet.js' %}" defer></script>
   <script src="{% static 'js/location.js' %}" defer></script>
   {% block extra_js %}{% endblock %}
 </body>

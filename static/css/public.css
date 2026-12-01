@@ -86,6 +86,9 @@
 .auth-foot { margin: 20px 0 0; text-align: center; color: var(--muted-text); font-size: .94rem; }
 .auth-foot:empty { display: none; }
 .auth-foot a { font-weight: 700; }
+/* Offline notice stays in the page flow so it never covers buttons. */
+.offline-banner { margin-bottom: 12px; }
+.offline-banner[hidden] { display: none; }
 .resend-form { margin-top: 10px; }
 .expiry { text-align: center; margin: -4px 0 16px; }
 @media (max-width: 520px) {

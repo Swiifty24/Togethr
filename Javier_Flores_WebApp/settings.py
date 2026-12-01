@@ -210,6 +210,8 @@ EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
 EMAIL_TIMEOUT = 15
+# Check connectivity before any action that sends an email (disable in tests).
+REQUIRE_INTERNET_CHECK = env_bool("REQUIRE_INTERNET_CHECK", True)
 DEFAULT_FROM_EMAIL = env(
     "DEFAULT_FROM_EMAIL",
     f"{SITE_NAME} <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else f"{SITE_NAME} <noreply@togethr.local>",

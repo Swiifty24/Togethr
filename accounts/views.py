@@ -20,8 +20,8 @@ from .forms import (
 )
 from .models import ActivityLog, Notification, User
 from .services import (
-    EmailSendError, ResendThrottled, VerificationError, issue_verification_code, log_activity, notify,
-    password_reset_throttled, resend_wait_seconds, verify_code,
+    EmailSendError, ResendThrottled, VerificationError, internet_available, issue_verification_code,
+    log_activity, notify, password_reset_throttled, resend_wait_seconds, verify_code,
 )
 from .utils import clear_twofa, get_client_ip, home_url_for, mask_email, pending_twofa, start_twofa
 
@@ -34,6 +34,14 @@ def _pending_user(request):
     if not pk:
         return None
     return User.objects.filter(pk=pk, email_verified=False).first()
+
+
+def require_internet(request):
+    """Call before any state change that sends an email. Shows one safe message."""
+    available, message = internet_available()
+    if not available:
+        messages.error(request, message)
+    return available
 
 
 def _send_code(request, user, *, quiet_throttle=False):
@@ -62,7 +70,8 @@ def _send_code(request, user, *, quiet_throttle=False):
 @anonymous_required
 def register(request):
     form = RegistrationForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    # Offline: no account, no session and no code are created.
+    if request.method == "POST" and require_internet(request) and form.is_valid():
         user = form.save()
         log_activity(
             ActivityLog.REGISTERED, user=user, request=request,
@@ -187,6 +196,8 @@ def resend_code(request):
     if user is None:
         messages.info(request, "Sign in to continue verifying your email.")
         return redirect("accounts:login")
+    if not require_internet(request):
+        return redirect("accounts:verify")
     if _send_code(request, user):
         messages.success(request, f"A new code is on its way to {mask_email(user.email)}. Older codes no longer work.")
     return redirect("accounts:verify")
@@ -199,6 +210,8 @@ def _twofa_on(user):
 
 def issue_login_code(request, user):
     """Issue a code with the shared helpers; a send failure never locks the user out."""
+    if not require_internet(request):
+        return False
     try:
         issue_verification_code(user, request=request)
     except (ResendThrottled, EmailSendError):
@@ -314,6 +327,9 @@ def login_view(request):
         if form.is_valid():
             user = form.user
             if _twofa_on(user):
+                # The code needs email, so check before saving any pending state.
+                if not require_internet(request):
+                    return render(request, "accounts/login.html", {"form": form, "next": _safe_next(request)})
                 start_twofa(
                     request, user, "login", next_url=_safe_next(request),
                     remember=bool(form.cleaned_data.get("remember_me")),
@@ -336,6 +352,8 @@ def login_view(request):
             )
         elif form.unverified_user:
             # Correct password, but the email was never confirmed: resume verification.
+            if not require_internet(request):
+                return render(request, "accounts/login.html", {"form": form, "next": _safe_next(request)})
             request.session[PENDING_SESSION_KEY] = form.unverified_user.pk
             if _send_code(request, form.unverified_user, quiet_throttle=True):
                 messages.info(request, "Please verify your email first. We've sent you a new code.")
@@ -372,6 +390,8 @@ class PasswordResetRequestView(auth_views.PasswordResetView):
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
+        if not require_internet(self.request):
+            return self.form_invalid(form)  # no token, log entry or email is created
         email = form.cleaned_data["email"].strip().lower()
         ip = get_client_ip(self.request)
         if password_reset_throttled(email, ip):

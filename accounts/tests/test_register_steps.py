@@ -1,5 +1,5 @@
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import User
@@ -106,6 +106,7 @@ class CheckEmailTests(TestCase):
         self.assertFalse(r.json()["available"])
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)
 class RegisterStepTests(TestCase):
     def test_page_renders_every_step_for_browsers_without_javascript(self):
         r = self.client.get(reverse("accounts:register"))

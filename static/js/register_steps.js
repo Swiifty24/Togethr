@@ -63,6 +63,12 @@
         done(false);
         return;
       }
+      if (navigator.onLine === false) {
+        // The shared banner explains why; never start a live check while offline.
+        setStatus("You are offline. Reconnect to continue.", "");
+        done(false);
+        return;
+      }
       if (options.formatValid && !options.formatValid(input)) {
         setStatus("Enter a valid email address.", "");
         done(false);

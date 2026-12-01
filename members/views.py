@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST
 from accounts.models import ActivityLog, Notification
 from accounts.services import log_activity, notify
 from accounts.utils import clear_twofa, start_twofa
-from accounts.views import issue_login_code
+from accounts.views import issue_login_code, require_internet
 
 from .forms import ChangePasswordForm, ProfileForm, TwoFactorToggleForm
 
@@ -49,6 +49,8 @@ def settings_view(request):
             messages.success(request, "Two-step sign-in is now off.")
             return redirect("members:settings")
         if action == "enable" and not profile.two_factor_enabled:
+            if not require_internet(request):  # no pending state or email while offline
+                return redirect("members:settings")
             start_twofa(request, request.user, "enable", next_url=reverse("members:settings"))
             # No setting change until the code step confirms it.
             issue_login_code(request, request.user)

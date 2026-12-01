@@ -14,7 +14,7 @@
   </p>
   <button type="submit" class="btn btn-primary btn-block">Verify email</button>
 </form>
-<form method="post" action="{% url 'accounts:resend_code' %}" class="resend-form">
+<form method="post" action="{% url 'accounts:resend_code' %}" class="resend-form" data-requires-internet>
   {% csrf_token %}
   <button type="submit" class="btn btn-ghost btn-block" data-resend data-resend-wait="{{ resend_wait }}">Resend code</button>
 </form>

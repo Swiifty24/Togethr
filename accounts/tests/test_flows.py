@@ -24,6 +24,7 @@ def last_code():
     return re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)  # tests use the mailbox, not a real socket
 class RegistrationTests(TestCase):
     def test_register_creates_inactive_unverified_user_and_sends_code(self):
         r = register(self.client)
@@ -68,6 +69,7 @@ class RegistrationTests(TestCase):
         self.assertEqual(User.objects.count(), 1)
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)
 class VerificationTests(TestCase):
     def setUp(self):
         register(self.client)
@@ -136,6 +138,7 @@ class VerificationTests(TestCase):
         self.assertEqual(v.code_hash, hash_code(self.user.pk, last_code()))
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)
 class LoginTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("sam", "sam@example.com", STRONG, full_name="Sam Reyes")
@@ -182,6 +185,7 @@ class LoginTests(TestCase):
         self.assertRedirects(r, reverse("activities:home"))
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)
 class PasswordResetTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("sam", "sam@example.com", STRONG, full_name="Sam Reyes")

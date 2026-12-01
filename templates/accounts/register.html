@@ -5,7 +5,7 @@
 {% block auth_lead %}Join in a minute. We'll email you a code to confirm your address.{% endblock %}
 {% block auth_body %}
 {# One form, one POST. Without JavaScript every step stays visible and the submit works as before. #}
-<form method="post" data-password-form data-register-steps data-start-step="{{ start_step }}"
+<form method="post" data-password-form data-register-steps data-requires-internet data-start-step="{{ start_step }}"
       data-check-username-url="{% url 'accounts:check_username' %}"
       data-check-email-url="{% url 'accounts:check_email' %}">
   {% csrf_token %}
@@ -29,7 +29,7 @@
     <p class="error-text step-status" data-step-status role="status" aria-live="polite"></p>
     <div class="step-actions">
       <button type="button" class="btn btn-secondary" data-step-back hidden>Back</button>
-      <button type="button" class="btn btn-primary" data-step-next hidden>Next</button>
+      <button type="button" class="btn btn-primary" data-step-next data-requires-internet hidden>Next</button>
     </div>
   </fieldset>
 
@@ -41,7 +41,7 @@
     <p class="error-text step-status" data-email-status role="status" aria-live="polite"><span data-status-text></span></p>
     <div class="step-actions">
       <button type="button" class="btn btn-secondary" data-step-back hidden>Back</button>
-      <button type="button" class="btn btn-primary" data-step-next hidden>Next</button>
+      <button type="button" class="btn btn-primary" data-step-next data-requires-internet hidden>Next</button>
     </div>
   </fieldset>
 
