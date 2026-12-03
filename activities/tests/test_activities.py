@@ -191,7 +191,8 @@ class ActivityViewTests(TestCase):
     def test_notifications_open_marks_read(self):
         note = Notification.objects.create(user=self.sam, title="Hi", url=reverse("activities:home"))
         self.client.force_login(self.sam)
-        self.assertRedirects(self.client.get(reverse("members:notification_open", args=[note.pk])), reverse("activities:home"))
+        self.assertEqual(self.client.get(reverse("members:notification_open", args=[note.pk])).status_code, 405)
+        self.assertRedirects(self.client.post(reverse("members:notification_open", args=[note.pk])), reverse("activities:home"))
         note.refresh_from_db(); self.assertTrue(note.is_read)
         other = Notification.objects.create(user=self.lee, title="Private")
-        self.assertEqual(self.client.get(reverse("members:notification_open", args=[other.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("members:notification_open", args=[other.pk])).status_code, 404)

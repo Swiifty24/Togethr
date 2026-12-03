@@ -9,7 +9,7 @@
       <p class="lead">Togethr is a calm, collaborative space for the people you work and plan with. One account, one place, everyone in sync.</p>
       <div class="hero-actions">
         {% if user.is_authenticated %}
-          <a class="btn btn-primary btn-lg" href="{% if user.is_superuser %}{% url 'adminpanel:home' %}{% else %}{% url 'activities:home' %}{% endif %}">Go to Home</a>
+          {# Logged-in visitors get "Go to Home" in the header instead. #}
         {% else %}
           <a class="btn btn-primary btn-lg" href="{% url 'accounts:register' %}">Get started</a>
           <a class="btn btn-secondary btn-lg" href="{% url 'accounts:login' %}">Log in</a>

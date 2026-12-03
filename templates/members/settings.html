@@ -29,6 +29,20 @@
         <div><dt>Last sign-in</dt><dd>{{ user.last_login|date:"M j, Y g:i A" }}</dd></div>
       </dl>
     </section>
+    <section class="card" aria-labelledby="twofa-title">
+      <h2 id="twofa-title" class="card-title">Two-step sign-in</h2>
+      <p class="muted">Ask for a code from your email after your password.</p>
+      <p><span class="badge {% if two_factor_enabled %}badge-active{% else %}badge-member{% endif %}">{% if two_factor_enabled %}On{% else %}Off{% endif %}</span></p>
+      <form method="post" data-requires-internet>
+        {% csrf_token %}
+        <input type="hidden" name="twofa_action" value="{% if two_factor_enabled %}disable{% else %}enable{% endif %}">
+        {% include "includes/_form_errors.html" %}
+        {% include "includes/_field.html" with field=twofa_form.current_password icon="lock" %}
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">{% if two_factor_enabled %}Turn off{% else %}Turn on{% endif %} two-step sign-in</button>
+        </div>
+      </form>
+    </section>
     <section class="card" aria-labelledby="sec-title">
       <h2 id="sec-title" class="card-title">Recent security activity</h2>
       {% include "includes/_activity_list.html" with items=security_activity %}

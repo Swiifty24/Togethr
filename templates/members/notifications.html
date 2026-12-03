@@ -10,11 +10,14 @@
   {% for n in page.object_list %}
   <li class="note{% if not n.is_read %} unread{% endif %}">
     <span class="note-dot note-{{ n.level }}" aria-hidden="true"></span>
-    <a class="note-link" href="{% url 'members:notification_open' n.pk %}">
-      <span class="note-title">{{ n.title }}{% if not n.is_read %}<span class="sr-only"> (unread)</span>{% endif %}</span>
-      {% if n.message %}<span class="note-text">{{ n.message }}</span>{% endif %}
-      <span class="activity-time">{{ n.created_at|timesince }} ago</span>
-    </a>
+    <form method="post" action="{% url 'members:notification_open' n.pk %}" class="note-open-form">
+      {% csrf_token %}
+      <button type="submit" class="note-link">
+        <span class="note-title">{{ n.title }}{% if not n.is_read %}<span class="sr-only"> (unread)</span>{% endif %}</span>
+        {% if n.message %}<span class="note-text">{{ n.message }}</span>{% endif %}
+        <span class="activity-time">{{ n.created_at|timesince }} ago</span>
+      </button>
+    </form>
   </li>
   {% endfor %}
 </ul>

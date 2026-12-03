@@ -2,8 +2,10 @@ from django import forms
 from django.contrib.auth import password_validation
 from django.contrib.auth.forms import PasswordResetForm, SetPasswordForm
 from django.core.exceptions import ValidationError
+from django.core.mail import EmailMultiAlternatives
 from django.core.validators import MinLengthValidator
 from django.conf import settings
+from django.template import loader
 
 from .models import User
 from .services import is_login_locked
@@ -37,18 +39,44 @@ def find_user(identifier):
     )
 
 
+def identifier_taken(identifier, exclude_pk=None):
+    """True when another account uses this text as either username or email.
+
+    Login accepts both fields in one box, so letting a username match someone
+    else's email would silently break that person's sign-in.
+    """
+    users = User.objects.all()
+    if exclude_pk:
+        users = users.exclude(pk=exclude_pk)
+    identifier = (identifier or "").strip().lower()
+    return (
+        users.filter(username__iexact=identifier).exists()
+        or users.filter(email__iexact=identifier).exists()
+    )
+
+
 class RegistrationForm(StyledFormMixin, forms.Form):
+    # The register template shows these fields over three steps. It is still one
+    # form and one POST; the step list only decides which panel is shown first.
+    STEPS = (
+        ("Account", ("full_name", "username")),
+        ("Profile", ("email",)),
+        ("Security", ("password1", "password2")),
+    )
+
     full_name = forms.CharField(
         label="Full name", max_length=150, validators=[MinLengthValidator(2)],
+        help_text="At least 2 characters. Shown on your profile and activities.",
         widget=forms.TextInput(attrs={"autocomplete": "name", "placeholder": "Jessa Flores"}),
     )
     username = forms.CharField(
-        label="Username", max_length=150, validators=[MinLengthValidator(3)],
-        help_text="Letters, numbers and @ . + - _ only.",
+        label="Username", max_length=150, validators=[MinLengthValidator(5)],
+        help_text="At least 5 characters. Letters, numbers and @ . + - _ only.",
         widget=forms.TextInput(attrs={"autocomplete": "username", "placeholder": "jessaflores"}),
     )
     email = forms.EmailField(
         label="Email address", max_length=254,
+        help_text="Used for sign-in and account emails. Must be unique.",
         widget=forms.EmailInput(attrs={"autocomplete": "email", "placeholder": "you@gmail.com"}),
     )
     password1 = forms.CharField(
@@ -57,6 +85,7 @@ class RegistrationForm(StyledFormMixin, forms.Form):
     )
     password2 = forms.CharField(
         label="Confirm password", strip=False,
+        help_text="Enter the same password again to confirm it.",
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "data-password-confirm": ""}),
     )
 
@@ -68,17 +97,26 @@ class RegistrationForm(StyledFormMixin, forms.Form):
     def clean_full_name(self):
         return " ".join(self.cleaned_data["full_name"].split())
 
+    def first_step_with_errors(self):
+        """1-based step to reopen when a POST fails (1 if nothing is wrong)."""
+        for index, (_, names) in enumerate(self.STEPS, start=1):
+            if any(name in self.errors for name in names):
+                return index
+        return 1
+
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
-        if User.objects.filter(username__iexact=username).exists():
-            raise ValidationError("That username is already taken.")
+        if identifier_taken(username):
+            raise ValidationError(
+                "That username is already taken or is another account's email address."
+            )
         return username
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
+        if identifier_taken(email):
             raise ValidationError(
-                "An account with this email address already exists. "
+                "An account with this email address already exists (as an email or username). "
                 "If you haven't verified it yet, log in and we'll send you a new code."
             )
         return email
@@ -187,6 +225,18 @@ class PasswordResetRequestForm(StyledFormMixin, PasswordResetForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.style_fields()
+
+    def send_mail(self, subject_template_name, email_template_name, context,
+                  from_email, to_email, html_email_template_name=None):
+        """Send the reset email, letting SMTP errors reach PasswordResetRequestView."""
+        subject = "".join(loader.render_to_string(subject_template_name, context).splitlines())
+        body = loader.render_to_string(email_template_name, context)
+        message = EmailMultiAlternatives(subject, body, from_email, [to_email])
+        if html_email_template_name:
+            message.attach_alternative(
+                loader.render_to_string(html_email_template_name, context), "text/html"
+            )
+        message.send(fail_silently=False)
 
 
 class PasswordResetConfirmForm(StyledFormMixin, SetPasswordForm):

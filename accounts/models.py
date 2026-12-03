@@ -6,6 +6,8 @@ from django.contrib.auth.models import UserManager as DjangoUserManager
 from django.db import models
 from django.utils import timezone
 
+from activities.choices import BUDGET_CHOICES, GROUP_SIZE_CHOICES
+
 
 class UserManager(DjangoUserManager):
     """
@@ -99,6 +101,12 @@ class Profile(models.Model):
     location = models.CharField(max_length=100, blank=True)
     avatar = models.ImageField(upload_to="avatars/", blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+    two_factor_enabled = models.BooleanField(default=False)  # opt-in email-code 2FA
+    # Optional recommender preferences; blank for everyone until they choose.
+    interests = models.JSONField(default=list, blank=True)  # INTERESTS keys
+    availability = models.JSONField(default=list, blank=True)  # AVAILABILITY_CHOICES keys
+    budget = models.CharField(max_length=20, choices=BUDGET_CHOICES, blank=True, default="")
+    group_size = models.CharField(max_length=20, choices=GROUP_SIZE_CHOICES, blank=True, default="")
 
     def __str__(self):
         return f"Profile of {self.user.username}"
@@ -139,6 +147,8 @@ class ActivityLog(models.Model):
     REGISTERED = "registered"
     VERIFICATION_SENT = "verification_sent"
     EMAIL_VERIFIED = "email_verified"
+    TWOFA_ENABLED = "twofa_enabled"
+    TWOFA_DISABLED = "twofa_disabled"
     LOGIN = "login"
     LOGIN_FAILED = "login_failed"
     LOGOUT = "logout"
@@ -157,6 +167,8 @@ class ActivityLog(models.Model):
         (REGISTERED, "Registered"),
         (VERIFICATION_SENT, "Verification code sent"),
         (EMAIL_VERIFIED, "Email verified"),
+        (TWOFA_ENABLED, "Two-step sign-in turned on"),
+        (TWOFA_DISABLED, "Two-step sign-in turned off"),
         (LOGIN, "Signed in"),
         (LOGIN_FAILED, "Failed sign-in"),
         (LOGOUT, "Signed out"),
@@ -173,7 +185,7 @@ class ActivityLog(models.Model):
     ]
     SECURITY_ACTIONS = [
         LOGIN, LOGIN_FAILED, LOGOUT, PASSWORD_CHANGED, PASSWORD_RESET_REQUESTED, PASSWORD_RESET,
-        EMAIL_VERIFIED,
+        EMAIL_VERIFIED, TWOFA_ENABLED, TWOFA_DISABLED,
     ]
 
     # The account the event is about (kept as NULL if that account is later deleted).

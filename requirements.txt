@@ -3,3 +3,8 @@ PyMySQL>=1.1
 cryptography>=42      # required by PyMySQL for MySQL 8 / MariaDB password auth
 python-dotenv>=1.0
 Pillow>=10.3
+# ML pipeline (ml/) — versions are PINNED because a pickled model can break across
+# scikit-learn versions. Rebuild with: python ml/make_dataset.py && python ml/train.py
+scikit-learn==1.9.1
+pandas==3.1.2
+joblib==1.6.0

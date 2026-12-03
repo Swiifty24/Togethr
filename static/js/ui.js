@@ -62,4 +62,5 @@
     btn.setAttribute("aria-pressed", String(show));
     btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
   });
+
 })();

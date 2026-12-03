@@ -3,7 +3,7 @@ from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError
 from django.core.validators import MinLengthValidator
 
-from accounts.forms import StyledFormMixin
+from accounts.forms import StyledFormMixin, identifier_taken
 from accounts.models import User
 
 
@@ -11,7 +11,7 @@ class AdminUserForm(StyledFormMixin, forms.Form):
     """Create / edit an account. Passes the acting admin in so it can refuse self-lockout."""
 
     full_name = forms.CharField(label="Full name", max_length=150, validators=[MinLengthValidator(2)])
-    username = forms.CharField(label="Username", max_length=150, validators=[MinLengthValidator(3)])
+    username = forms.CharField(label="Username", max_length=150, validators=[MinLengthValidator(5)])
     email = forms.EmailField(label="Email address", max_length=254)
     role = forms.ChoiceField(label="Role", choices=User.ROLE_CHOICES, initial=User.ROLE_MEMBER,
                              help_text="Super Administrators can manage every account and open Admin Home.")
@@ -48,14 +48,16 @@ class AdminUserForm(StyledFormMixin, forms.Form):
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
-        if self._others().filter(username__iexact=username).exists():
-            raise ValidationError("That username is already taken.")
+        if identifier_taken(username, exclude_pk=self.instance.pk if self.instance else None):
+            raise ValidationError(
+                "That username is already taken or is another account's email address."
+            )
         return username
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        if self._others().filter(email__iexact=email).exists():
-            raise ValidationError("Another account already uses this email address.")
+        if identifier_taken(email, exclude_pk=self.instance.pk if self.instance else None):
+            raise ValidationError("Another account already uses this email address or username.")
         return email
 
     def clean(self):

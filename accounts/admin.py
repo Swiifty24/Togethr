@@ -1,26 +1,74 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
+from django.core.validators import MinLengthValidator
 
 from .models import ActivityLog, EmailVerification, Notification, Profile, User
 
+USERNAME_HELP = "At least 5 characters (maximum 150). Letters, numbers and @ . + - _ only."
+PASSWORD_HELP = (
+    "At least 8 characters, with upper and lowercase letters, a number and a symbol. "
+    "Avoid common words and your name or email."
+)
 
-class TogethrUserCreationForm(UserCreationForm):
+
+class TogethrHelpTextMixin:
+    """Replace Django's generic admin hints with Togethr's real requirements."""
+
+    help_texts = {}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, text in self.help_texts.items():
+            if name in self.fields:
+                self.fields[name].help_text = text
+
+
+class TogethrUserCreationForm(TogethrHelpTextMixin, UserCreationForm):
+    help_texts = {
+        "username": USERNAME_HELP,
+        "full_name": "Shown on profiles and activity pages. At least 2 characters.",
+        "email": "Used for sign-in and account emails. Must be unique.",
+        "email_verified": "Checked for accounts created by a trusted administrator.",
+        "password1": PASSWORD_HELP,
+        "password2": "Enter the same password again to confirm it.",
+    }
+
     class Meta(UserCreationForm.Meta):
         model = User
         fields = ("username", "email", "full_name", "email_verified")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["username"].validators.append(MinLengthValidator(5))
         self.fields["email_verified"].initial = True  # accounts made here are trusted
         self.fields["email"].required = True
         self.fields["full_name"].required = True
 
 
-class TogethrUserChangeForm(UserChangeForm):
+class TogethrUserChangeForm(TogethrHelpTextMixin, UserChangeForm):
+    help_texts = {
+        "username": USERNAME_HELP,
+        "password": "Passwords are stored hashed and can't be viewed. Use the change-password form to set a new one.",
+        "full_name": "Shown on profiles and activity pages. At least 2 characters.",
+        "email": "Used for sign-in and account emails. Must be unique.",
+        "email_verified": "Unverified accounts cannot sign in until the email code is confirmed.",
+        "is_active": "Uncheck to block sign-in without deleting the account.",
+        "is_staff": "Allows access to this Django admin site. Super Administrators get this automatically.",
+        "is_superuser": "Full access: Admin Home (/manage/) and management of every account.",
+        "groups": "Django permission groups. Togethr uses roles, so leave this empty unless needed.",
+        "user_permissions": "Individual Django permissions; normally covered by the Super Administrator role.",
+        "last_login": "Last time this account signed in.",
+        "date_joined": "When this account was created.",
+    }
+
     class Meta(UserChangeForm.Meta):
         model = User
         fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["username"].validators.append(MinLengthValidator(5))
 
 
 class ProfileInline(admin.StackedInline):
@@ -47,7 +95,7 @@ class UserAdmin(DjangoUserAdmin):
     add_fieldsets = (
         (None, {
             "classes": ("wide",),
-            "fields": ("username", "full_name", "email", "email_verified", "usable_password", "password1", "password2"),
+            "fields": ("username", "full_name", "email", "email_verified", "password1", "password2"),
         }),
     )
 

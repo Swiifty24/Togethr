@@ -1,4 +1,5 @@
 {% extends "base_app.html" %}
+{% load static %}
 {% block title %}{% if activity %}Edit activity{% else %}Create Activity{% endif %} · {{ SITE_NAME }}{% endblock %}
 {% block content %}
 <p class="crumb"><a href="{% if activity %}{% url 'activities:detail' activity.pk %}{% else %}{% url 'activities:home' %}{% endif %}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chev-left"/></svg>{% if activity %}Back to activity{% else %}Back to Home{% endif %}</a></p>
@@ -12,7 +13,17 @@
   {% include "includes/_field.html" with field=form.description %}
   <div class="form-grid">
     {% include "includes/_field.html" with field=form.category %}
-    {% include "includes/_field.html" with field=form.location icon="pin" %}
+    <div class="geo-city" data-geo-city data-geo-endpoint="{% url 'core:cities' %}" data-geo-limit="3">
+      {% include "includes/_field.html" with field=form.location icon="pin" %}
+      <div class="geo-city-actions">
+        <button type="button" class="btn btn-secondary btn-sm" data-geo-button aria-label="Use my current city">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-pin"/></svg>Use my city
+        </button>
+        <datalist id="geo-cities-activity" data-geo-list></datalist>
+      </div>
+      <p class="help geo-status" data-geo-status></p>
+      <p class="help geo-attribution">City data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
+    </div>
   </div>
   <div class="form-grid form-grid-3">
     {% include "includes/_field.html" with field=form.date %}
@@ -22,6 +33,10 @@
   <div class="form-grid">
     {% include "includes/_field.html" with field=form.min_participants %}
     {% include "includes/_field.html" with field=form.max_participants %}
+  </div>
+  <div class="form-grid">
+    {% include "includes/_field.html" with field=form.budget %}
+    {% include "includes/_field.html" with field=form.group_size %}
   </div>
   <div class="field{% if form.cover_image.errors %} has-error{% endif %}">
     <label for="{{ form.cover_image.id_for_label }}">{{ form.cover_image.label }}</label>
@@ -41,4 +56,37 @@
     <button type="submit" class="btn btn-primary">{% if activity %}Save changes{% else %}Post activity{% endif %}</button>
   </div>
 </form>
+
+{% if not activity %}
+<section class="card suggest-box" id="activity-suggest" aria-labelledby="suggest-heading"
+         data-endpoint="{% url 'activities:suggest_activities' %}">
+  <h2 id="suggest-heading">Suggest activity ideas</h2>
+  <p class="muted small">Pick invitees to tailor ideas. No one ever sees anyone's individual preferences.</p>
+  {% csrf_token %}
+  <div class="field">
+    <label for="suggest-invitees">Invitees to consider</label>
+    <select id="suggest-invitees" name="suggest_invitee_ids" multiple class="input" size="4">
+      {% for u in invitable_users %}<option value="{{ u.pk }}">{{ u.full_name }} (@{{ u.username }})</option>{% endfor %}
+    </select>
+    <p class="help">Leave empty to use people you can invite who have added preferences.</p>
+  </div>
+  <div class="form-grid">
+    <div class="field">
+      <label for="suggest-group-size">Group size</label>
+      <input type="number" min="0" step="1" class="input" id="suggest-group-size" placeholder="e.g. 4">
+    </div>
+    <div class="field">
+      <label for="suggest-area">Area</label>
+      <input type="text" class="input" id="suggest-area" placeholder="City or area">
+    </div>
+  </div>
+  <button type="button" class="btn btn-secondary" id="suggest-run">Suggest ideas</button>
+  <div id="suggest-results" class="suggest-results" aria-live="polite" role="status"></div>
+  <p class="help suggest-disclaimer">Estimates based on member preferences</p>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if not activity %}<script src="{% static 'js/activity_suggestions.js' %}" defer></script>{% endif %}
 {% endblock %}

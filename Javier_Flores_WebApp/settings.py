@@ -3,6 +3,8 @@ Django settings for Togethr.
 
 All secrets and environment-specific values come from environment variables
 (loaded from a local ".env" file). See ".env.example".
+
+This project keeps its original settings package name, Javier_Flores_WebApp.
 """
 import os
 from pathlib import Path
@@ -59,6 +61,11 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 SITE_NAME = env("SITE_NAME", "Togethr")
 
+# Nearby-city suggestions: one proxied reverse lookup per click, cached briefly.
+# The URL is configurable so the provider can be changed without a code update.
+GEO_REVERSE_URL = env("GEO_REVERSE_URL", "https://nominatim.openstreetmap.org/reverse").strip()
+GEO_USER_AGENT = env("GEO_USER_AGENT", "Togethr/1.0 (local development)").strip()
+
 DJANGO_ADMIN_URL = env("DJANGO_ADMIN_URL", "django-admin/").lstrip("/")
 if not DJANGO_ADMIN_URL.endswith("/"):
     DJANGO_ADMIN_URL += "/"
@@ -88,9 +95,9 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-ROOT_URLCONF = "togethr.urls"
-WSGI_APPLICATION = "togethr.wsgi.application"
-ASGI_APPLICATION = "togethr.asgi.application"
+ROOT_URLCONF = "Javier_Flores_WebApp.urls"
+WSGI_APPLICATION = "Javier_Flores_WebApp.wsgi.application"
+ASGI_APPLICATION = "Javier_Flores_WebApp.asgi.application"
 
 TEMPLATES = [
     {
@@ -203,6 +210,8 @@ EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
 EMAIL_TIMEOUT = 15
+# Check connectivity before any action that sends an email (disable in tests).
+REQUIRE_INTERNET_CHECK = env_bool("REQUIRE_INTERNET_CHECK", True)
 DEFAULT_FROM_EMAIL = env(
     "DEFAULT_FROM_EMAIL",
     f"{SITE_NAME} <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else f"{SITE_NAME} <noreply@togethr.local>",

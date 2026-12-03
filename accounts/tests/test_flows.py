@@ -1,5 +1,6 @@
 import re
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -7,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import ActivityLog, EmailVerification, User
-from accounts.services import hash_code
+from accounts.services import EmailSendError, hash_code, issue_verification_code
 
 STRONG = "Tr33house!Sky"
 
@@ -23,6 +24,7 @@ def last_code():
     return re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)  # tests use the mailbox, not a real socket
 class RegistrationTests(TestCase):
     def test_register_creates_inactive_unverified_user_and_sends_code(self):
         r = register(self.client)
@@ -53,7 +55,21 @@ class RegistrationTests(TestCase):
         self.assertContains(r, "already exists")
         self.assertEqual(User.objects.count(), 1)
 
+    def test_username_minimum_length(self):
+        r = register(self.client, username="sara", email="sara@example.com")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "at least 5 characters")
+        self.assertFalse(User.objects.filter(username="sara").exists())
 
+    def test_username_cannot_match_another_accounts_email(self):
+        register(self.client)
+        self.client.logout()
+        r = register(self.client, username="jessa@example.com", email="other@example.com")
+        self.assertContains(r, "already taken")
+        self.assertEqual(User.objects.count(), 1)
+
+
+@override_settings(REQUIRE_INTERNET_CHECK=False)
 class VerificationTests(TestCase):
     def setUp(self):
         register(self.client)
@@ -100,6 +116,14 @@ class VerificationTests(TestCase):
         r = self.client.post(reverse("accounts:verify"), {"code": new})
         self.assertContains(r, "all set")
 
+    def test_failed_resend_keeps_previous_code_usable(self):
+        EmailVerification.objects.update(created_at=timezone.now() - timedelta(minutes=2))
+        with patch("accounts.services.send_verification_email", side_effect=EmailSendError("smtp down")):
+            with self.assertRaises(EmailSendError):
+                issue_verification_code(self.user)
+        self.assertEqual(EmailVerification.objects.count(), 1)  # failed send deleted its own row
+        self.assertIsNone(EmailVerification.objects.get().consumed_at)  # old code still valid
+
     def test_cannot_verify_someone_elses_account(self):
         code = last_code()
         other = self.client_class()
@@ -114,6 +138,7 @@ class VerificationTests(TestCase):
         self.assertEqual(v.code_hash, hash_code(self.user.pk, last_code()))
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)
 class LoginTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("sam", "sam@example.com", STRONG, full_name="Sam Reyes")
@@ -160,6 +185,7 @@ class LoginTests(TestCase):
         self.assertRedirects(r, reverse("activities:home"))
 
 
+@override_settings(REQUIRE_INTERNET_CHECK=False)
 class PasswordResetTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("sam", "sam@example.com", STRONG, full_name="Sam Reyes")
@@ -194,10 +220,10 @@ class MemberPageTests(TestCase):
             self.assertEqual(self.client.get(reverse(f"members:{name}")).status_code, 200, name)
 
     def test_profile_update(self):
-        r = self.client.post(reverse("members:profile"), {"full_name": "Sam R", "username": "samr", "location": "Zamboanga", "bio": "Hi"})
+        r = self.client.post(reverse("members:profile"), {"full_name": "Sam R", "username": "sammy", "location": "Zamboanga", "bio": "Hi"})
         self.assertRedirects(r, reverse("members:profile"))
         self.user.refresh_from_db()
-        self.assertEqual((self.user.full_name, self.user.username, self.user.profile.location), ("Sam R", "samr", "Zamboanga"))
+        self.assertEqual((self.user.full_name, self.user.username, self.user.profile.location), ("Sam R", "sammy", "Zamboanga"))
 
     def test_change_password_keeps_session_and_validates(self):
         bad = self.client.post(reverse("members:settings"), {"old_password": STRONG, "new_password1": "weakpass", "new_password2": "weakpass"})
@@ -232,15 +258,15 @@ class AdminAccessTests(TestCase):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         self.assertContains(self.client.get(reverse("adminpanel:user_list") + "?q=sam&status=active"), "Sam Reyes")
         r = self.client.post(reverse("adminpanel:user_create"), {
-            "full_name": "New Person", "username": "newp", "email": "newp@example.com", "role": "member",
+            "full_name": "New Person", "username": "newper", "email": "newper@example.com", "role": "member",
             "is_active": "on", "email_verified": "on", "password1": "Created#Pass77", "password2": "Created#Pass77"})
-        created = User.objects.get(username="newp")
+        created = User.objects.get(username="newper")
         self.assertRedirects(r, reverse("adminpanel:user_detail", args=[created.pk]))
         self.assertTrue(created.email_verified and created.is_active and not created.is_superuser)
         self.client.post(reverse("adminpanel:user_toggle_active", args=[created.pk]))
         created.refresh_from_db(); self.assertFalse(created.is_active)
         self.client.post(reverse("adminpanel:user_edit", args=[created.pk]), {
-            "full_name": "New Person", "username": "newp", "email": "newp@example.com", "role": "super_admin",
+            "full_name": "New Person", "username": "newper", "email": "newper@example.com", "role": "super_admin",
             "is_active": "on", "email_verified": "on"})
         created.refresh_from_db(); self.assertTrue(created.is_superuser and created.is_staff)
         self.assertTrue(ActivityLog.objects.filter(action=ActivityLog.ADMIN_ROLE_CHANGED).exists())

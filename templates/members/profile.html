@@ -25,8 +25,43 @@
       {% include "includes/_form_errors.html" %}
       {% include "includes/_field.html" with field=form.full_name %}
       {% include "includes/_field.html" with field=form.username %}
-      {% include "includes/_field.html" with field=form.location %}
+      <div class="geo-city" data-geo-city data-geo-endpoint="{% url 'core:cities' %}" data-geo-limit="3">
+        {% include "includes/_field.html" with field=form.location %}
+        <div class="geo-city-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-geo-button aria-label="Use my current city">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-pin"/></svg>Use my city
+          </button>
+          <datalist id="geo-cities-profile" data-geo-list></datalist>
+        </div>
+        <p class="help geo-status" data-geo-status></p>
+        <p class="help geo-attribution">City data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
+      </div>
       {% include "includes/_field.html" with field=form.bio %}
+      <fieldset class="fieldset preference-set">
+        <legend>Activity preferences</legend>
+        <p class="help">All optional — leave blank if you're easygoing.</p>
+        {% include "includes/_field.html" with field=form.interests %}
+        {% include "includes/_field.html" with field=form.budget %}
+        {% include "includes/_field.html" with field=form.group_size %}
+        <div class="field{% if form.availability.errors %} has-error{% endif %}">
+          <span class="field-label">Available times</span>
+          <p class="help">Optional. When are you usually free?</p>
+          <div class="availability-grid">
+            {% for day_label, widgets in form.availability_rows %}
+              <div class="availability-row">
+                <span class="availability-day">{{ day_label }}</span>
+                <div class="availability-slots">
+                  {% for widget in widgets %}
+                    <label class="check-label" for="{{ widget.data.attrs.id }}">{{ widget.tag }}<span>{{ widget.choice_label }}</span></label>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          {% for error in form.availability.errors %}<p class="error-text" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+        <p class="help privacy-note">Used only to suggest activities. Other members never see your individual preferences.</p>
+      </fieldset>
       {% include "includes/_field.html" with field=form.avatar %}
       {% if user.profile.avatar %}{% include "includes/_checkbox.html" with field=form.remove_avatar %}{% endif %}
       <p class="help">Your email address ({{ user.email }}) is used to sign in and can't be changed here.</p>

@@ -3,23 +3,27 @@ import smtplib
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth import views as auth_views
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .decorators import anonymous_required
 from .forms import (
     LoginForm, PasswordResetConfirmForm, PasswordResetRequestForm, RegistrationForm, VerificationCodeForm,
+    identifier_taken,
 )
 from .models import ActivityLog, Notification, User
 from .services import (
-    EmailSendError, ResendThrottled, VerificationError, issue_verification_code, log_activity, notify,
-    password_reset_throttled, resend_wait_seconds, verify_code,
+    EmailSendError, ResendThrottled, VerificationError, internet_available, issue_verification_code,
+    log_activity, notify, password_reset_throttled, resend_wait_seconds, verify_code,
 )
-from .utils import get_client_ip, home_url_for, mask_email
+from .utils import clear_twofa, get_client_ip, home_url_for, mask_email, pending_twofa, start_twofa
 
 PENDING_SESSION_KEY = "pending_verification_user_id"
 
@@ -30,6 +34,14 @@ def _pending_user(request):
     if not pk:
         return None
     return User.objects.filter(pk=pk, email_verified=False).first()
+
+
+def require_internet(request):
+    """Call before any state change that sends an email. Shows one safe message."""
+    available, message = internet_available()
+    if not available:
+        messages.error(request, message)
+    return available
 
 
 def _send_code(request, user, *, quiet_throttle=False):
@@ -58,7 +70,8 @@ def _send_code(request, user, *, quiet_throttle=False):
 @anonymous_required
 def register(request):
     form = RegistrationForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    # Offline: no account, no session and no code are created.
+    if request.method == "POST" and require_internet(request) and form.is_valid():
         user = form.save()
         log_activity(
             ActivityLog.REGISTERED, user=user, request=request,
@@ -68,7 +81,76 @@ def register(request):
         if _send_code(request, user):
             messages.success(request, f"We sent a 6-digit code to {mask_email(user.email)}.")
         return redirect("accounts:verify")
-    return render(request, "accounts/register.html", {"form": form})
+    # A failed POST reopens the step that holds the first error, so a taken
+    # username sends the user back to step 1 instead of an empty-looking form.
+    return render(request, "accounts/register.html", {
+        "form": form,
+        "start_step": form.first_step_with_errors() if request.method == "POST" else 1,
+    })
+
+
+# The registration lookup endpoints are only a convenience for the page: the
+# final POST validates the whole form again.
+CHECK_LIMIT = 30  # per IP per minute, per lookup; normal typing stays far below it
+CHECK_WINDOW = 60  # seconds
+
+
+def _rate_limited(request, name):
+    """Shared per-IP throttle for the username and email lookup endpoints."""
+    ip = get_client_ip(request) or "unknown"
+    cache_key = f"accounts:{name}-check:{ip}"
+    count = cache.get(cache_key, 0)
+    if count >= CHECK_LIMIT:
+        return True
+    cache.set(cache_key, count + 1, CHECK_WINDOW)
+    return False
+
+
+def _check_value(request, name, *, empty_message, taken_message, available_message):
+    """Validate with the real form field, then reuse the form's taken check."""
+    if _rate_limited(request, name):
+        return JsonResponse({
+            name: "", "available": False,
+            "message": f"Too many {name} checks. Please wait a minute and try again.",
+        }, status=429)
+
+    value = (request.GET.get(name) or "").strip()
+    if not value:
+        return JsonResponse({name: value, "available": False, "message": empty_message})
+
+    field = RegistrationForm().fields[name]
+    try:
+        value = field.clean(value)
+    except ValidationError as exc:
+        return JsonResponse({name: value, "available": False, "message": " ".join(exc.messages)})
+
+    if identifier_taken(value):
+        return JsonResponse({name: value, "available": False, "message": taken_message})
+    return JsonResponse({name: value, "available": True, "message": available_message})
+
+
+@anonymous_required
+@require_GET
+@never_cache
+def check_username(request):
+    return _check_value(
+        request, "username",
+        empty_message="Enter a username to check.",
+        taken_message="That username is already taken or is another account's email address.",
+        available_message="That username is available.",
+    )
+
+
+@anonymous_required
+@require_GET
+@never_cache
+def check_email(request):
+    return _check_value(
+        request, "email",
+        empty_message="Enter an email address to check.",
+        taken_message="An account with this email already exists.",
+        available_message="That email address is available.",
+    )
 
 
 @anonymous_required
@@ -114,9 +196,119 @@ def resend_code(request):
     if user is None:
         messages.info(request, "Sign in to continue verifying your email.")
         return redirect("accounts:login")
+    if not require_internet(request):
+        return redirect("accounts:verify")
     if _send_code(request, user):
         messages.success(request, f"A new code is on its way to {mask_email(user.email)}. Older codes no longer work.")
     return redirect("accounts:verify")
+
+
+def _twofa_on(user):
+    """Two-step sign-in is opt-in, per user, and off by default."""
+    return user.profile.two_factor_enabled
+
+
+def issue_login_code(request, user):
+    """Issue a code with the shared helpers; a send failure never locks the user out."""
+    if not require_internet(request):
+        return False
+    try:
+        issue_verification_code(user, request=request)
+    except (ResendThrottled, EmailSendError):
+        messages.error(request, "We couldn't send your login code. Use “Resend code” to try again.")
+        return False
+    messages.info(request, f"We sent a 6-digit code to {mask_email(user.email)}.")
+    return True
+
+
+def _twofa_context(request):
+    """Validate the short-lived pending record before showing/using a code page."""
+    pending = pending_twofa(request)
+    if not pending:
+        return None, None
+    user = User.objects.filter(pk=pending.get("pk")).first()
+    if user is None:
+        clear_twofa(request)
+        return None, None
+    if pending.get("purpose") == "enable":
+        if not request.user.is_authenticated or request.user.pk != user.pk:
+            clear_twofa(request)
+            return None, None
+    elif request.user.is_authenticated:  # a signed-in browser must not switch accounts here
+        clear_twofa(request)
+        return None, None
+    return pending, user
+
+
+@never_cache
+def twofa_code(request):
+    pending, user = _twofa_context(request)
+    if pending is None:
+        messages.info(request, "Sign in to continue.")
+        return redirect("accounts:login")
+
+    form = VerificationCodeForm(request.POST or None)
+    latest = user.verifications.first()
+    expires_in = 0
+    if latest and latest.consumed_at is None:
+        expires_in = max(0, int((latest.expires_at - timezone.now()).total_seconds()))
+    has_code = user.verifications.filter(consumed_at__isnull=True).exists()
+
+    if request.method == "POST" and form.is_valid():
+        try:
+            verify_code(user, form.cleaned_data["code"])
+        except VerificationError as exc:
+            form.add_error("code", exc.message)
+        else:
+            clear_twofa(request)
+            if pending.get("purpose") == "enable":
+                profile = user.profile
+                profile.two_factor_enabled = True
+                profile.save(update_fields=["two_factor_enabled"])
+                log_activity(ActivityLog.TWOFA_ENABLED, user=user, request=request,
+                             description="Two-step sign-in turned on")
+                notify(user, "Two-step sign-in turned on",
+                       "You'll need an email code after entering your password from now on.",
+                       Notification.SUCCESS)
+                messages.success(request, "Two-step sign-in is now on.")
+                return redirect("members:settings")
+
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            if not pending.get("remember"):
+                request.session.set_expiry(0)
+            log_activity(ActivityLog.LOGIN, user=user, request=request, description="Signed in with a login code")
+            messages.success(request, f"Welcome back, {user.get_short_name()}!")
+            return redirect(pending.get("next") or home_url_for(user))
+
+    return render(request, "accounts/twofa_code.html", {
+        "form": form,
+        "masked_email": mask_email(user.email),
+        "expires_in": expires_in,
+        "resend_wait": resend_wait_seconds(user),
+        "has_code": has_code,
+        "is_enable": pending.get("purpose") == "enable",
+    })
+
+
+@require_POST
+@never_cache
+def twofa_resend(request):
+    pending, user = _twofa_context(request)
+    if pending is None:
+        return redirect("accounts:login")
+    if issue_login_code(request, user):
+        messages.success(request, f"A new code is on its way to {mask_email(user.email)}. Older codes no longer work.")
+    return redirect("accounts:twofa_code")
+
+
+@require_POST
+@never_cache
+def twofa_cancel(request):
+    pending = pending_twofa(request)
+    purpose = pending.get("purpose") if pending else "login"
+    clear_twofa(request)
+    messages.info(request, "Code sign-in cancelled.")
+    return redirect("members:settings" if purpose == "enable" else "accounts:login")
 
 
 def _safe_next(request):
@@ -134,6 +326,17 @@ def login_view(request):
     if request.method == "POST":
         if form.is_valid():
             user = form.user
+            if _twofa_on(user):
+                # The code needs email, so check before saving any pending state.
+                if not require_internet(request):
+                    return render(request, "accounts/login.html", {"form": form, "next": _safe_next(request)})
+                start_twofa(
+                    request, user, "login", next_url=_safe_next(request),
+                    remember=bool(form.cleaned_data.get("remember_me")),
+                )
+                # No login() until the code is checked; 2FA OFF keeps the old path.
+                issue_login_code(request, user)
+                return redirect("accounts:twofa_code")
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             if not form.cleaned_data["remember_me"]:
                 request.session.set_expiry(0)  # session ends when the browser closes
@@ -149,6 +352,8 @@ def login_view(request):
             )
         elif form.unverified_user:
             # Correct password, but the email was never confirmed: resume verification.
+            if not require_internet(request):
+                return render(request, "accounts/login.html", {"form": form, "next": _safe_next(request)})
             request.session[PENDING_SESSION_KEY] = form.unverified_user.pk
             if _send_code(request, form.unverified_user, quiet_throttle=True):
                 messages.info(request, "Please verify your email first. We've sent you a new code.")
@@ -162,6 +367,7 @@ def login_view(request):
 def logout_view(request):
     if request.user.is_authenticated:
         log_activity(ActivityLog.LOGOUT, user=request.user, request=request, description="Signed out")
+    clear_twofa(request)
     logout(request)
     messages.success(request, "You've been signed out.")
     return redirect("core:landing")
@@ -184,6 +390,8 @@ class PasswordResetRequestView(auth_views.PasswordResetView):
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
+        if not require_internet(self.request):
+            return self.form_invalid(form)  # no token, log entry or email is created
         email = form.cleaned_data["email"].strip().lower()
         ip = get_client_ip(self.request)
         if password_reset_throttled(email, ip):

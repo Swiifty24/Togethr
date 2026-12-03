@@ -1,20 +1,63 @@
 {% extends "base_auth.html" %}
-{% load ui %}
+{% load static ui %}
 {% block title %}Create your account · {{ SITE_NAME }}{% endblock %}
 {% block auth_title %}Create your account{% endblock %}
 {% block auth_lead %}Join in a minute. We'll email you a code to confirm your address.{% endblock %}
 {% block auth_body %}
-<form method="post" data-password-form>
+{# One form, one POST. Without JavaScript every step stays visible and the submit works as before. #}
+<form method="post" data-password-form data-register-steps data-requires-internet data-start-step="{{ start_step }}"
+      data-check-username-url="{% url 'accounts:check_username' %}"
+      data-check-email-url="{% url 'accounts:check_email' %}">
   {% csrf_token %}
   {% include "includes/_form_errors.html" %}
-  {% include "includes/_field.html" with field=form.full_name icon="user" %}
-  {% include "includes/_field.html" with field=form.username icon="user" %}
-  {% include "includes/_field.html" with field=form.email icon="mail" %}
-  {% include "includes/_field.html" with field=form.password1 icon="lock" toggle=True %}
-  {% password_rules %}
-  {% include "includes/_field.html" with field=form.password2 icon="lock" toggle=True %}
-  <button type="submit" class="btn btn-primary btn-block" data-password-submit>Create account</button>
+
+  <div class="step-progress">
+    <p class="step-count" data-step-count aria-live="polite">Step 1 of 3</p>
+    <div class="step-dots" aria-hidden="true">
+      <span class="step-dot is-active"></span>
+      <span class="step-dot"></span>
+      <span class="step-dot"></span>
+    </div>
+  </div>
+
+  <fieldset class="step" data-step="1">
+    <legend class="sr-only">Step 1: Account</legend>
+    <h2 class="step-title">Account</h2>
+    <p class="step-hint">Choose the name people will see and the username you'll sign in with.</p>
+    {% include "includes/_field.html" with field=form.full_name icon="user" %}
+    {% include "includes/_field.html" with field=form.username icon="user" %}
+    <p class="error-text step-status" data-step-status role="status" aria-live="polite"></p>
+    <div class="step-actions">
+      <button type="button" class="btn btn-secondary" data-step-back hidden>Back</button>
+      <button type="button" class="btn btn-primary" data-step-next data-requires-internet hidden>Next</button>
+    </div>
+  </fieldset>
+
+  <fieldset class="step" data-step="2">
+    <legend class="sr-only">Step 2: Profile</legend>
+    <h2 class="step-title">Profile</h2>
+    <p class="step-hint">We use this address for sign-in and your verification code.</p>
+    {% include "includes/_field.html" with field=form.email icon="mail" %}
+    <p class="error-text step-status" data-email-status role="status" aria-live="polite"><span data-status-text></span></p>
+    <div class="step-actions">
+      <button type="button" class="btn btn-secondary" data-step-back hidden>Back</button>
+      <button type="button" class="btn btn-primary" data-step-next data-requires-internet hidden>Next</button>
+    </div>
+  </fieldset>
+
+  <fieldset class="step" data-step="3">
+    <legend class="sr-only">Step 3: Security</legend>
+    <h2 class="step-title">Security</h2>
+    <p class="step-hint">Make it long and hard to guess. You can change it later.</p>
+    {% include "includes/_field.html" with field=form.password1 icon="lock" toggle=True %}
+    {% password_rules %}
+    {% include "includes/_field.html" with field=form.password2 icon="lock" toggle=True %}
+    <div class="step-actions">
+      <button type="button" class="btn btn-secondary" data-step-back hidden>Back</button>
+      <button type="submit" class="btn btn-primary" data-password-submit>Create account</button>
+    </div>
+  </fieldset>
 </form>
 {% endblock %}
 {% block auth_foot %}Already have an account? <a href="{% url 'accounts:login' %}">Log in</a>{% endblock %}
-{% block extra_js %}{% load static %}<script src="{% static 'js/password.js' %}" defer></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/password.js' %}" defer></script><script src="{% static 'js/register_steps.js' %}" defer></script>{% endblock %}

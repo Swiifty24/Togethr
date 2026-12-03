@@ -6,6 +6,8 @@ from django.db import models
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from .choices import BUDGET_CHOICES, GROUP_SIZE_CHOICES
+
 
 class Category(models.Model):
     name = models.CharField(max_length=60, unique=True)
@@ -55,6 +57,9 @@ class Activity(models.Model):
     location = models.CharField(max_length=200)
     min_participants = models.PositiveSmallIntegerField(default=2, validators=[MinValueValidator(1)])
     max_participants = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
+    # Rough planning details, independent of the strict min/max participant counts.
+    budget = models.CharField(max_length=20, choices=BUDGET_CHOICES, blank=True, default="")
+    group_size = models.CharField(max_length=20, choices=GROUP_SIZE_CHOICES, blank=True, default="")
     visibility = models.CharField(max_length=12, choices=VISIBILITY_CHOICES, default=PUBLIC)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING, db_index=True)
     canceled_at = models.DateTimeField(null=True, blank=True)
