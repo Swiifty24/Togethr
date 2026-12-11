@@ -81,3 +81,23 @@ event-invite-app, admin-panel, web-privacy-auth, web-ui-from-design
 - One phase per session. Do not start the next phase.
 - Feature tasks may edit .py files, but only what the task needs. Never run
   migrations or pip install; give me the commands.
+
+## Database safety (hard rules)
+- Run tests ONLY with: python manage.py test <apps>. Never write or run custom test
+  runners or scripts, and never call setup_databases, teardown_databases, or
+  destroy_test_db.
+- Never run any CREATE/DROP DATABASE or SCHEMA statement, or any SQL, against any
+  database. Never touch the real database "togethr" directly.
+- If tests need a migration that does not exist yet, STOP and tell me to run
+  makemigrations/migrate myself. Do not work around it.
+- Never create scripts outside the project folder.
+
+## Database safety (hard rules)
+- Run tests ONLY with: python manage.py test <apps>. Never write or run custom test
+  runners or scripts, and never call setup_databases, teardown_databases, or
+  destroy_test_db.
+- Never run any CREATE/DROP DATABASE or SCHEMA statement, or any SQL, against any
+  database. Never touch the real database "togethr" directly.
+- If tests need a migration that does not exist yet, STOP and tell me to run
+  makemigrations/migrate myself. Do not work around it.
+- Never create scripts outside the project folder.

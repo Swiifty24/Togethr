@@ -63,7 +63,11 @@ class SuggestionEndpointTests(TestCase):
         data = response.json()
         self.assertEqual(response.status_code, 200)
         self.assertFalse(data["ok"])
-        self.assertEqual(data["note"], "Add more members' preferences to get suggestions")
+        self.assertEqual(
+            data["note"],
+            "Not enough member preferences yet. At least 3 opted-in members need to "
+            "share their interests, budget, availability or area.",
+        )
         self.assertEqual(data["suggestions"], [])
 
     def test_missing_model_friendly_note_never_breaks(self):
@@ -127,7 +131,11 @@ class SuggestionEndpointTests(TestCase):
         data = response.json()
         # organizer alone < 3 with prefs -> note; invalid ids don't pull in others
         self.assertFalse(data["ok"])
-        self.assertEqual(data["note"], "Add more members' preferences to get suggestions")
+        self.assertEqual(
+            data["note"],
+            "Not enough member preferences yet. At least 3 opted-in members need to "
+            "share their interests, budget, availability or area.",
+        )
         mock_rec.assert_not_called()
 
     def test_no_invitees_falls_back_to_invitable_members(self):

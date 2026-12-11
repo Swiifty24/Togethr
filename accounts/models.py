@@ -107,6 +107,7 @@ class Profile(models.Model):
     availability = models.JSONField(default=list, blank=True)  # AVAILABILITY_CHOICES keys
     budget = models.CharField(max_length=20, choices=BUDGET_CHOICES, blank=True, default="")
     group_size = models.CharField(max_length=20, choices=GROUP_SIZE_CHOICES, blank=True, default="")
+    use_in_suggestions = models.BooleanField(default=True)  # share aggregate preferences for activity ideas
 
     def __str__(self):
         return f"Profile of {self.user.username}"
@@ -145,10 +146,14 @@ class EmailVerification(models.Model):
 
 class ActivityLog(models.Model):
     REGISTERED = "registered"
+    ACCOUNT_DELETED = "account_deleted"
     VERIFICATION_SENT = "verification_sent"
     EMAIL_VERIFIED = "email_verified"
     TWOFA_ENABLED = "twofa_enabled"
     TWOFA_DISABLED = "twofa_disabled"
+    TWOFA_TEST_VERIFIED = "twofa_test_verified"
+    TWOFA_LOGIN_VERIFIED = "twofa_login_verified"
+    TWOFA_LOGIN_FAILED = "twofa_login_failed"
     LOGIN = "login"
     LOGIN_FAILED = "login_failed"
     LOGOUT = "logout"
@@ -165,10 +170,14 @@ class ActivityLog(models.Model):
 
     ACTION_CHOICES = [
         (REGISTERED, "Registered"),
+        (ACCOUNT_DELETED, "Account deleted"),
         (VERIFICATION_SENT, "Verification code sent"),
         (EMAIL_VERIFIED, "Email verified"),
         (TWOFA_ENABLED, "Two-step sign-in turned on"),
         (TWOFA_DISABLED, "Two-step sign-in turned off"),
+        (TWOFA_TEST_VERIFIED, "Test code verified"),
+        (TWOFA_LOGIN_VERIFIED, "Login code verified"),
+        (TWOFA_LOGIN_FAILED, "Login code failed"),
         (LOGIN, "Signed in"),
         (LOGIN_FAILED, "Failed sign-in"),
         (LOGOUT, "Signed out"),
@@ -185,7 +194,8 @@ class ActivityLog(models.Model):
     ]
     SECURITY_ACTIONS = [
         LOGIN, LOGIN_FAILED, LOGOUT, PASSWORD_CHANGED, PASSWORD_RESET_REQUESTED, PASSWORD_RESET,
-        EMAIL_VERIFIED, TWOFA_ENABLED, TWOFA_DISABLED,
+        EMAIL_VERIFIED, TWOFA_ENABLED, TWOFA_DISABLED, TWOFA_TEST_VERIFIED,
+        TWOFA_LOGIN_VERIFIED, TWOFA_LOGIN_FAILED, ACCOUNT_DELETED,
     ]
 
     # The account the event is about (kept as NULL if that account is later deleted).

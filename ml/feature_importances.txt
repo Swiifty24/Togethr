@@ -1,20 +1,20 @@
 Activity recommender — feature importances (Random Forest, GroupShuffleSplit by person_id)
 ================================================================================
 
-interest_match   0.547475
-schedule_fit     0.159110
-area_match       0.092276
-group_fit        0.084563
-budget_fit       0.073177
-is_outdoor       0.043398
+interest_match   0.515926
+schedule_fit     0.218090
+area_match       0.082911
+group_fit        0.077941
+budget_fit       0.070686
+is_outdoor       0.034446
 
 Logistic regression coefficients (same features, comparison model)
 --------------------------------------------------------------------------------
-interest_match   +1.715407
-schedule_fit     +0.538233
-group_fit        +0.500806
-area_match       +0.495380
-budget_fit       +0.409083
-is_outdoor       +0.003919
+interest_match   +1.465296
+schedule_fit     +0.747597
+area_match       +0.385746
+group_fit        +0.353462
+budget_fit       +0.332135
+is_outdoor       -0.057505
 
-Logistic intercept: -1.956212
+Logistic intercept: -1.629026

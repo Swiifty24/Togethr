@@ -1,92 +1,225 @@
 {% extends "base_app.html" %}
 {% load static %}
 {% block title %}{% if activity %}Edit activity{% else %}Create Activity{% endif %} · {{ SITE_NAME }}{% endblock %}
+
+{% block extra_css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/create_activity_steps.css' %}">
+{% endblock %}
+
 {% block content %}
 <p class="crumb"><a href="{% if activity %}{% url 'activities:detail' activity.pk %}{% else %}{% url 'activities:home' %}{% endif %}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chev-left"/></svg>{% if activity %}Back to activity{% else %}Back to Home{% endif %}</a></p>
 <div class="page-head"><div><h1>{% if activity %}Edit activity{% else %}Create Activity{% endif %}</h1>
   <p class="muted">{% if activity %}People who joined will be told if the date, time or location changes.{% else %}Tell people what you're planning. You can invite friends right after.{% endif %}</p></div></div>
 
-<form method="post" enctype="multipart/form-data" class="card form-card">
-  {% csrf_token %}
-  {% include "includes/_form_errors.html" %}
-  {% include "includes/_field.html" with field=form.title %}
-  {% include "includes/_field.html" with field=form.description %}
-  <div class="form-grid">
-    {% include "includes/_field.html" with field=form.category %}
-    <div class="geo-city" data-geo-city data-geo-endpoint="{% url 'core:cities' %}" data-geo-limit="3">
-      {% include "includes/_field.html" with field=form.location icon="pin" %}
-      <div class="geo-city-actions">
-        <button type="button" class="btn btn-secondary btn-sm" data-geo-button aria-label="Use my current city">
-          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-pin"/></svg>Use my city
-        </button>
-        <datalist id="geo-cities-activity" data-geo-list></datalist>
-      </div>
-      <p class="help geo-status" data-geo-status></p>
-      <p class="help geo-attribution">City data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
-    </div>
-  </div>
-  <div class="form-grid form-grid-3">
-    {% include "includes/_field.html" with field=form.date %}
-    {% include "includes/_field.html" with field=form.start_time %}
-    {% include "includes/_field.html" with field=form.end_time %}
-  </div>
-  <div class="form-grid">
-    {% include "includes/_field.html" with field=form.min_participants %}
-    {% include "includes/_field.html" with field=form.max_participants %}
-  </div>
-  <div class="form-grid">
-    {% include "includes/_field.html" with field=form.budget %}
-    {% include "includes/_field.html" with field=form.group_size %}
-  </div>
-  <div class="field{% if form.cover_image.errors %} has-error{% endif %}">
-    <label for="{{ form.cover_image.id_for_label }}">{{ form.cover_image.label }}</label>
-    {% if activity and activity.cover_image %}<div class="current-cover">{% include "includes/_cover.html" with a=activity cls="cover-thumb" %}<span class="muted small">Current image</span></div>{% endif %}
-    {{ form.cover_image }}
-    <p class="help">{{ form.cover_image.help_text }}</p>
-    {% for e in form.cover_image.errors %}<p class="error-text" role="alert">{{ e }}</p>{% endfor %}
-    {% if form.remove_cover and activity.cover_image %}{% include "includes/_checkbox.html" with field=form.remove_cover %}{% endif %}
-  </div>
-  <fieldset class="fieldset">
-    <legend>{{ form.visibility.label }}</legend>
-    <div class="radio-stack">{% for radio in form.visibility %}<label class="radio-card" for="{{ radio.id_for_label }}">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
-    {% for e in form.visibility.errors %}<p class="error-text" role="alert">{{ e }}</p>{% endfor %}
-  </fieldset>
-  <div class="form-actions">
-    <a class="btn btn-ghost" href="{% if activity %}{% url 'activities:detail' activity.pk %}{% else %}{% url 'activities:home' %}{% endif %}">Cancel</a>
-    <button type="submit" class="btn btn-primary">{% if activity %}Save changes{% else %}Post activity{% endif %}</button>
-  </div>
-</form>
+<div class="activity-step-layout">
+  {# One form, one POST. Without JavaScript every step stays visible and the full form still submits. #}
+  <form method="post" enctype="multipart/form-data" class="card form-card activity-step-form"
+        data-activity-steps data-start-step="{{ start_step|default:1 }}"
+        data-is-edit="{% if activity %}true{% else %}false{% endif %}"
+        {% if activity and activity.cover_image %}data-current-cover="{{ activity.cover_image.url }}" data-current-cover-name="{{ activity.cover_image.name }}"{% endif %}>
+    {% csrf_token %}
+    {% include "includes/_form_errors.html" %}
 
-{% if not activity %}
-<section class="card suggest-box" id="activity-suggest" aria-labelledby="suggest-heading"
-         data-endpoint="{% url 'activities:suggest_activities' %}">
-  <h2 id="suggest-heading">Suggest activity ideas</h2>
-  <p class="muted small">Pick invitees to tailor ideas. No one ever sees anyone's individual preferences.</p>
-  {% csrf_token %}
-  <div class="field">
-    <label for="suggest-invitees">Invitees to consider</label>
-    <select id="suggest-invitees" name="suggest_invitee_ids" multiple class="input" size="4">
-      {% for u in invitable_users %}<option value="{{ u.pk }}">{{ u.full_name }} (@{{ u.username }})</option>{% endfor %}
-    </select>
-    <p class="help">Leave empty to use people you can invite who have added preferences.</p>
-  </div>
-  <div class="form-grid">
-    <div class="field">
-      <label for="suggest-group-size">Group size</label>
-      <input type="number" min="0" step="1" class="input" id="suggest-group-size" placeholder="e.g. 4">
+    <div class="step-progress" data-step-progress role="progressbar" aria-label="Activity creation progress"
+         aria-valuemin="1" aria-valuemax="4" aria-valuenow="{{ start_step|default:1 }}">
+      <p class="step-count" data-step-count aria-live="polite">Step {{ start_step|default:1 }} of 4</p>
+      <div class="step-track" aria-hidden="true"><span data-step-bar></span></div>
+      <ol class="step-names" aria-label="Steps">
+        <li class="is-active" data-step-name="1" aria-current="step">What are you planning?</li>
+        <li data-step-name="2">When and where?</li>
+        <li data-step-name="3">Who is coming?</li>
+        <li data-step-name="4">Make it yours</li>
+      </ol>
     </div>
-    <div class="field">
-      <label for="suggest-area">Area</label>
-      <input type="text" class="input" id="suggest-area" placeholder="City or area">
+    <div class="step-errors" data-step-errors role="alert" aria-live="assertive"></div>
+
+    <fieldset class="step" data-step="1">
+      <legend class="sr-only">Step 1: What are you planning?</legend>
+      <h2 class="step-title">What are you planning?</h2>
+      <p class="step-hint">Pick a category, name your activity, or get a little inspiration.</p>
+
+      {% include "includes/_field.html" with field=form.title icon="activity" %}
+
+      <div class="field{% if form.category.errors %} has-error{% endif %}" data-category-select-field>
+        <label for="{{ form.category.id_for_label }}">{{ form.category.label }}<span class="req" aria-hidden="true"> *</span></label>
+        {{ form.category }}
+        {% for error in form.category.errors %}<p class="error-text" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+
+      <div class="category-cards" data-category-cards role="group" aria-label="Category">
+        {% for category in categories %}
+          <button type="button" class="category-card" data-category-card
+                  data-category-id="{{ category.pk }}" data-category-slug="{{ category.slug }}" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>
+            <span>{{ category.name }}</span>
+          </button>
+        {% empty %}
+          <p class="muted small">No categories are available yet.</p>
+        {% endfor %}
+      </div>
+
+      {% if not activity %}
+      <div class="category-other" data-other-category aria-hidden="true">
+        <label for="suggest-other-category">Type your own category, e.g. karaoke, board games, pottery</label>
+        <input type="text" class="input" id="suggest-other-category" maxlength="40"
+               autocomplete="off" placeholder="e.g. karaoke" data-step-ignore
+               aria-describedby="suggest-other-help">
+        <p class="help" id="suggest-other-help">We only suggest activities that already exist in our catalog.</p>
+        <p class="error-text" data-other-category-error role="alert" hidden></p>
+      </div>
+
+      <section class="suggest-box" id="activity-suggest" aria-labelledby="suggest-heading"
+               data-endpoint="{% url 'activities:suggest_activities' %}">
+        <h3 id="suggest-heading">Need ideas?</h3>
+        <p class="muted small">We use your members' preferences. Nobody sees anyone's individual choices.</p>
+        {% csrf_token %}
+        <div class="form-grid">
+          <div class="field">
+            <label for="suggest-group-size">Group size</label>
+            <input type="number" min="0" step="1" class="input" id="suggest-group-size" placeholder="e.g. 4" data-step-ignore>
+          </div>
+          <div class="field">
+            <label for="suggest-area">Area</label>
+            <input type="text" class="input" id="suggest-area" placeholder="City or area" value="{{ user.profile.location }}" data-step-ignore>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary" id="suggest-run">Suggest ideas</button>
+        <div id="suggest-results" class="suggest-results" aria-live="polite" role="status"></div>
+        <p class="help suggest-disclaimer">Estimates based on member preferences</p>
+      </section>
+      {% endif %}
+
+      <div class="step-actions">
+        <button type="button" class="btn btn-secondary" data-step-back hidden>Back</button>
+        <button type="button" class="btn btn-primary" data-step-next hidden>Next</button>
+      </div>
+    </fieldset>
+
+    <fieldset class="step" data-step="2">
+      <legend class="sr-only">Step 2: When and where?</legend>
+      <h2 class="step-title">When and where?</h2>
+      <p class="step-hint">Choose a time and place people can plan around.</p>
+
+      <div class="form-grid form-grid-3">
+        {% include "includes/_field.html" with field=form.date icon="calendar" %}
+        {% include "includes/_field.html" with field=form.start_time icon="clock" %}
+        {% include "includes/_field.html" with field=form.end_time icon="clock" %}
+      </div>
+
+      <div class="geo-city" data-geo-city data-geo-endpoint="{% url 'core:cities' %}" data-geo-limit="3">
+        {% include "includes/_field.html" with field=form.location icon="pin" %}
+        <div class="geo-city-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-geo-button aria-label="Use my current city">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-pin"/></svg>
+            Use my city
+          </button>
+          <datalist id="geo-cities-activity" data-geo-list></datalist>
+        </div>
+        <p class="help geo-status" data-geo-status></p>
+        <p class="help geo-attribution">City data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
+      </div>
+
+      <div class="step-actions">
+        <button type="button" class="btn btn-secondary" data-step-back>Back</button>
+        <button type="button" class="btn btn-primary" data-step-next hidden>Next</button>
+      </div>
+    </fieldset>
+
+    <fieldset class="step" data-step="3">
+      <legend class="sr-only">Step 3: Who is coming?</legend>
+      <h2 class="step-title">Who is coming?</h2>
+      <p class="step-hint">Set the group size and share a little planning context.</p>
+
+      {% if not activity %}
+      <div class="field invitee-picker">
+        <label for="suggest-invitees">Invitees</label>
+        <input type="search" id="invitee-search" class="input" placeholder="Search by name or username"
+               aria-label="Search invitees" data-invitee-search>
+        <select id="suggest-invitees" name="invitee_ids" multiple class="input" size="5" data-step-ignore>
+          {% for u in invitable_users %}
+            <option value="{{ u.pk }}">{{ u.full_name }} (@{{ u.username }})</option>
+          {% empty %}
+          {% endfor %}
+        </select>
+        <p class="invitee-count" data-invitee-count aria-live="polite">0 friends invited</p>
+        <p class="help">People you can invite. Select anyone you'd like to share this with.</p>
+      </div>
+      {% endif %}
+
+      <div class="form-grid">
+        {% include "includes/_field.html" with field=form.min_participants %}
+        {% include "includes/_field.html" with field=form.max_participants %}
+      </div>
+
+      <div class="field{% if form.group_size.errors %} has-error{% endif %}" data-group-select-field>
+        <label for="{{ form.group_size.id_for_label }}">{{ form.group_size.label }}</label>
+        {{ form.group_size }}
+        {% if form.group_size.help_text %}<p class="help">{{ form.group_size.help_text }}</p>{% endif %}
+        {% for error in form.group_size.errors %}<p class="error-text" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="choice-pills" data-group-size-pills aria-label="Expected group size" hidden>
+        <button type="button" class="choice-pill" data-group-size-value="size_small" aria-pressed="false" aria-label="2-4 people">2-4</button>
+        <button type="button" class="choice-pill" data-group-size-value="size_medium" aria-pressed="false" aria-label="5-8 people">5-8</button>
+        <button type="button" class="choice-pill" data-group-size-value="size_large" aria-pressed="false" aria-label="9+ people">9+</button>
+      </div>
+
+      {% include "includes/_field.html" with field=form.budget %}
+
+      <div class="step-actions">
+        <button type="button" class="btn btn-secondary" data-step-back>Back</button>
+        <button type="button" class="btn btn-primary" data-step-next hidden>Next</button>
+      </div>
+    </fieldset>
+
+    <fieldset class="step" data-step="4">
+      <legend class="sr-only">Step 4: Make it yours</legend>
+      <h2 class="step-title">Make it yours</h2>
+      <p class="step-hint">Add details, a picture, and who can find your activity.</p>
+
+      {% include "includes/_field.html" with field=form.description %}
+
+      <div class="field{% if form.cover_image.errors %} has-error{% endif %}">
+        <label for="{{ form.cover_image.id_for_label }}">{{ form.cover_image.label }}</label>
+        {% if activity and activity.cover_image %}<div class="current-cover">{% include "includes/_cover.html" with a=activity cls="cover-thumb" %}<span class="muted small">Current image</span></div>{% endif %}
+        {{ form.cover_image }}
+        <p class="help">{{ form.cover_image.help_text }}</p>
+        {% for e in form.cover_image.errors %}<p class="error-text" role="alert">{{ e }}</p>{% endfor %}
+        {% if form.remove_cover and activity.cover_image %}{% include "includes/_checkbox.html" with field=form.remove_cover %}{% endif %}
+      </div>
+
+      <div class="fieldset">
+        <p class="field-label">{{ form.visibility.label }}<span class="req" aria-hidden="true"> *</span></p>
+        <div class="radio-stack">{% for radio in form.visibility %}<label class="radio-card" for="{{ radio.id_for_label }}">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
+        {% if form.visibility.help_text %}<p class="help">{{ form.visibility.help_text }}</p>{% endif %}
+        {% for e in form.visibility.errors %}<p class="error-text" role="alert">{{ e }}</p>{% endfor %}
+      </div>
+
+      <section class="activity-summary" aria-labelledby="summary-title">
+        <h3 id="summary-title">Summary</h3>
+        <dl data-summary-body>
+          <dt>Check your choices above.</dt><dd>{% if activity %}Your saved activity is ready to update.{% else %}Your summary will appear here.{% endif %}</dd>
+        </dl>
+      </section>
+
+      <div class="step-actions">
+        <button type="button" class="btn btn-secondary" data-step-back>Back</button>
+        <a class="btn btn-ghost" href="{% if activity %}{% url 'activities:detail' activity.pk %}{% else %}{% url 'activities:home' %}{% endif %}">Cancel</a>
+        <button type="submit" class="btn btn-primary" data-step-submit>{% if activity %}Save{% else %}Post activity{% endif %}</button>
+      </div>
+    </fieldset>
+  </form>
+
+  <aside class="card activity-live-preview" data-live-preview aria-labelledby="live-preview-title">
+    <h2 class="card-title" id="live-preview-title">Live preview</h2>
+    <div class="preview-body" data-preview-body>
+      <p class="muted">Your activity preview will update as you type.</p>
     </div>
-  </div>
-  <button type="button" class="btn btn-secondary" id="suggest-run">Suggest ideas</button>
-  <div id="suggest-results" class="suggest-results" aria-live="polite" role="status"></div>
-  <p class="help suggest-disclaimer">Estimates based on member preferences</p>
-</section>
-{% endif %}
+  </aside>
+</div>
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/create_activity_steps.js' %}" defer></script>
 {% if not activity %}<script src="{% static 'js/activity_suggestions.js' %}" defer></script>{% endif %}
 {% endblock %}

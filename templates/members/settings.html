@@ -1,53 +1,233 @@
 {% extends "base_app.html" %}
 {% load ui static %}
 {% block title %}Settings · {{ SITE_NAME }}{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/settings.css' %}">{% endblock %}
 {% block content %}
-<div class="page-head">
-  <div><h1>Settings</h1><p class="muted">Manage your password and review your account.</p></div>
-</div>
-<div class="two-col">
-  <section class="card" aria-labelledby="pw-title">
-    <h2 id="pw-title" class="card-title">Change password</h2>
-    <form method="post" data-password-form>
-      {% csrf_token %}
-      {% include "includes/_form_errors.html" %}
-      {% include "includes/_field.html" with field=form.old_password icon="lock" toggle=True %}
-      {% include "includes/_field.html" with field=form.new_password1 icon="lock" toggle=True %}
-      {% password_rules %}
-      {% include "includes/_field.html" with field=form.new_password2 icon="lock" toggle=True %}
-      <div class="form-actions"><button type="submit" class="btn btn-primary" data-password-submit>Update password</button></div>
-    </form>
-  </section>
-  <div class="stack">
-    <section class="card" aria-labelledby="acct-title">
-      <h2 id="acct-title" class="card-title">Account details</h2>
-      <dl class="kv kv-stack">
+<div class="settings-page" data-settings-page data-active-tab="{{ active_tab|default:'security' }}"
+     data-twofa-dialog-open="{% if twofa_dialog_open %}true{% else %}false{% endif %}"
+     data-twofa-test-dialog-open="{% if twofa_test_dialog_open %}true{% else %}false{% endif %}">
+  <div class="page-head settings-page-head">
+    <div><h1>Settings</h1><p class="muted">Manage your password, account, and privacy.</p></div>
+  </div>
+
+  <nav class="settings-tabs" role="tablist" aria-label="Settings sections">
+    <a id="tab-security" class="settings-tab is-active" href="#settings-security" role="tab"
+       aria-selected="true" aria-controls="settings-security" data-settings-tab="security">Security</a>
+    <a id="tab-account" class="settings-tab" href="#settings-account" role="tab"
+       aria-selected="false" aria-controls="settings-account" data-settings-tab="account">Account</a>
+    <a id="tab-privacy" class="settings-tab" href="#settings-privacy" role="tab"
+       aria-selected="false" aria-controls="settings-privacy" data-settings-tab="privacy">Privacy</a>
+  </nav>
+
+  <div class="settings-panels">
+    <section class="card settings-panel" id="settings-security" data-settings-panel="security"
+             role="tabpanel" aria-labelledby="tab-security">
+      <h2 class="card-title">Security</h2>
+
+      <div class="settings-row password-row">
+        <div class="settings-row-copy">
+          <h3>Password</h3>
+          <p class="muted">Keep your account protected with a strong password.</p>
+          {% if last_password_changed %}
+          <p class="settings-muted password-last-changed">
+            Last changed <time datetime="{{ last_password_changed.created_at|date:'c' }}"
+              title="{{ last_password_changed.created_at|date:'M j, Y g:i A' }}">{{ last_password_changed.created_at|timesince }} ago</time>
+          </p>
+          {% endif %}
+        </div>
+        <details class="settings-expander" id="password-change" {% if form.errors %}open{% endif %}>
+          <summary class="btn btn-secondary">Change</summary>
+          <form method="post" class="settings-password-form" data-password-form aria-labelledby="password-form-title">
+            {% csrf_token %}
+            <h3 id="password-form-title">Change password</h3>
+            {% include "includes/_form_errors.html" %}
+            {% include "includes/_field.html" with field=form.old_password icon="lock" toggle=True %}
+            {% include "includes/_field.html" with field=form.new_password1 icon="lock" toggle=True hide_help=True %}
+            {% include "includes/_field.html" with field=form.new_password2 icon="lock" toggle=True hide_help=True %}
+            {% password_rules %}
+            <div class="form-actions"><button type="submit" class="btn btn-primary" data-password-submit>Update password</button></div>
+          </form>
+        </details>
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-row-copy">
+          <h3 id="twofa-title">Two-step sign-in</h3>
+          <p class="muted">Ask for a code from your email after your password.</p>
+        </div>
+        <div class="settings-row-actions">
+          <span class="settings-status {% if two_factor_enabled %}is-on{% else %}is-off{% endif %}">
+            {% if two_factor_enabled %}
+              Two-step sign-in: On{% if twofa_last_verified %}, last verified <time datetime="{{ twofa_last_verified|date:'c' }}">{{ twofa_last_verified|date:"M j, Y g:i A" }}</time>{% endif %}
+            {% else %}
+              Off
+            {% endif %}
+          </span>
+          <button type="button" class="btn btn-secondary btn-sm" data-twofa-test
+                  aria-haspopup="dialog" aria-controls="test-dialog">Send a test code</button>
+          <button type="button" class="settings-toggle" data-twofa-toggle
+                  role="switch" aria-checked="{% if two_factor_enabled %}true{% else %}false{% endif %}"
+                  aria-label="Two-step sign-in" aria-haspopup="dialog" aria-controls="twofa-dialog">
+            <span class="sr-only">Open two-step sign-in settings</span>
+          </button>
+        </div>
+      </div>
+      {% if twofa_test_verified %}
+      <p class="settings-test-verified" role="status">
+        Verified <time datetime="{{ twofa_test_verified|date:'c' }}">{{ twofa_test_verified|date:"M j, Y g:i A" }}</time>
+      </p>
+      {% endif %}
+
+      <section class="settings-recent" id="recent-activity" aria-labelledby="recent-title">
+        <h3 id="recent-title">Recent activity</h3>
+        {% if security_activity %}
+        <ul class="settings-activity">
+          {% for item in security_activity %}
+          <li class="settings-activity-item">
+            <span class="settings-activity-title">{{ item.get_action_display }}</span>
+            <time class="settings-activity-time" datetime="{{ item.created_at|date:'c' }}"
+                  title="{{ item.created_at|date:'M j, Y g:i A' }}">{{ item.created_at|timesince }} ago</time>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="settings-empty">No recent security activity.</p>
+        {% endif %}
+      </section>
+    </section>
+
+    <section class="card settings-panel" id="settings-account" data-settings-panel="account"
+             role="tabpanel" aria-labelledby="tab-account">
+      <h2 class="card-title">Account</h2>
+      <dl class="kv kv-stack settings-kv">
         <div><dt>Username</dt><dd>{{ user.username }}</dd></div>
-        <div><dt>Email</dt><dd>{{ user.email }} <span class="badge badge-active">Verified</span></dd></div>
-        <div><dt>Role</dt><dd>{% include "includes/_role_badge.html" with u=user %}</dd></div>
+        <div><dt>Email</dt><dd>{{ user.email }} {% if user.email_verified %}<span class="badge badge-active">Verified</span>{% else %}<span class="badge badge-unverified">Not verified</span>{% endif %}</dd></div>
+        {% if user.is_superuser %}<div><dt>Role</dt><dd>{% include "includes/_role_badge.html" with u=user %}</dd></div>{% endif %}
         <div><dt>Member since</dt><dd>{{ user.date_joined|date:"F j, Y" }}</dd></div>
-        <div><dt>Last sign-in</dt><dd>{{ user.last_login|date:"M j, Y g:i A" }}</dd></div>
+        <div><dt>Last sign-in</dt><dd>{{ user.last_login|date:"M j, Y g:i A" }}{% if not user.last_login %}Never{% endif %}</dd></div>
       </dl>
     </section>
-    <section class="card" aria-labelledby="twofa-title">
-      <h2 id="twofa-title" class="card-title">Two-step sign-in</h2>
-      <p class="muted">Ask for a code from your email after your password.</p>
-      <p><span class="badge {% if two_factor_enabled %}badge-active{% else %}badge-member{% endif %}">{% if two_factor_enabled %}On{% else %}Off{% endif %}</span></p>
-      <form method="post" data-requires-internet>
+
+    <section class="card settings-panel" id="settings-privacy" data-settings-panel="privacy"
+             role="tabpanel" aria-labelledby="tab-privacy">
+      <h2 class="card-title">Privacy</h2>
+      <form method="post" class="settings-preference-form">
         {% csrf_token %}
-        <input type="hidden" name="twofa_action" value="{% if two_factor_enabled %}disable{% else %}enable{% endif %}">
-        {% include "includes/_form_errors.html" %}
-        {% include "includes/_field.html" with field=twofa_form.current_password icon="lock" %}
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">{% if two_factor_enabled %}Turn off{% else %}Turn on{% endif %} two-step sign-in</button>
-        </div>
+        <input type="hidden" name="privacy_action" value="suggestions">
+        <label class="check-label" for="id_use_in_suggestions">
+          <input type="checkbox" class="checkbox" id="id_use_in_suggestions" name="use_in_suggestions" value="1" {% if use_in_suggestions %}checked{% endif %}>
+          <span>Use my preferences for activity suggestions</span>
+        </label>
+        <button type="submit" class="btn btn-secondary btn-sm">Save preference</button>
       </form>
-    </section>
-    <section class="card" aria-labelledby="sec-title">
-      <h2 id="sec-title" class="card-title">Recent security activity</h2>
-      {% include "includes/_activity_list.html" with items=security_activity %}
+
+      <div class="settings-privacy-note">
+        <h3>How we use your preferences</h3>
+        <p>Preferences are only used for activity suggestions. Nobody sees your individual choices.</p>
+        <a class="btn btn-secondary" href="{% url 'members:profile' %}">Profile preferences</a>
+      </div>
+
+      <section class="settings-danger-zone" id="delete-my-account" aria-labelledby="delete-account-title">
+        <h3 id="delete-account-title">Delete my account</h3>
+        <p>This permanently deletes your account and your personal preferences. Type <strong>DELETE</strong> to confirm.</p>
+        {% if deletion_error %}
+        <p class="error-text" id="deletion-error" role="alert" aria-live="assertive">{{ deletion_error }}</p>
+        {% endif %}
+        {% if deletion_blocked_activities %}
+        <ul class="deletion-blocking-activities" aria-live="polite">
+          {% for activity in deletion_blocked_activities %}
+          <li>
+            <a href="{% url 'activities:detail' activity.pk %}">{{ activity.title }}</a>
+            <span>{{ activity.date|date:"M j, Y" }} {{ activity.start_time }}</span>
+            <a href="{% url 'activities:cancel' activity.pk %}">Cancel</a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        <form method="post" class="settings-delete-form" {% if deletion_error %}aria-describedby="deletion-error"{% endif %}>
+          {% csrf_token %}
+          <input type="hidden" name="privacy_action" value="delete_account">
+          <div class="field">
+            <label for="id_delete_current_password">Current password</label>
+            <input type="password" name="current_password" id="id_delete_current_password" class="input" autocomplete="current-password" required>
+          </div>
+          <div class="field">
+            <label for="id_delete_confirmation">Type DELETE to confirm</label>
+            <input type="text" name="confirmation" id="id_delete_confirmation" class="input" autocomplete="off" required>
+          </div>
+          <div class="form-actions"><button type="submit" class="btn btn-danger">Delete my account</button></div>
+        </form>
+      </section>
     </section>
   </div>
+
+  <dialog class="settings-dialog" id="test-dialog" data-test-dialog open
+          aria-labelledby="test-dialog-title" aria-describedby="test-dialog-help">
+    <div class="settings-dialog-head">
+      <h2 id="test-dialog-title">Send a test code</h2>
+      <p id="test-dialog-help" class="muted">Enter your current password, then check your email for a 6-digit test code.</p>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="twofa_action" value="test">
+      {% include "includes/_form_errors.html" with form=twofa_form %}
+      <div class="field{% if twofa_form.current_password.errors %} has-error{% endif %}">
+        <label for="id_current_password_test">Current password<span class="req" aria-hidden="true"> *</span></label>
+        <div class="input-wrap has-icon">
+          <svg class="icon input-icon" aria-hidden="true"><use href="#i-lock"/></svg>
+          <input type="password" name="current_password" id="id_current_password_test"
+                 autocomplete="current-password" class="input" required>
+        </div>
+        {% for error in twofa_form.current_password.errors %}<p class="error-text" role="alert" aria-live="assertive">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="form-actions settings-dialog-actions">
+        <button type="button" class="btn btn-secondary" data-test-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Send a test code</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="settings-dialog" id="test-code-dialog" data-test-code-dialog
+          {% if twofa_test_pending %}open{% endif %}
+          aria-labelledby="test-code-dialog-title" aria-describedby="test-code-dialog-help">
+    <div class="settings-dialog-head">
+      <h2 id="test-code-dialog-title">Verify test code</h2>
+      <p id="test-code-dialog-help" class="muted">Enter the 6-digit code sent to your email.</p>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="twofa_action" value="test_verify">
+      {% if test_code_form.non_field_errors %}
+      <div class="alert alert-error" role="alert" aria-live="assertive">{% for error in test_code_form.non_field_errors %}{{ error }}{% endfor %}</div>
+      {% endif %}
+      {% include "includes/_field.html" with field=test_code_form.code %}
+      <div class="form-actions settings-dialog-actions">
+        <button type="button" class="btn btn-secondary" data-test-code-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Verify</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="settings-dialog" id="twofa-dialog" data-twofa-dialog open
+          aria-labelledby="twofa-dialog-title" aria-describedby="twofa-dialog-help">
+    <div class="settings-dialog-head">
+      <h2 id="twofa-dialog-title">{% if two_factor_enabled %}Turn off two-step sign-in{% else %}Turn on two-step sign-in{% endif %}</h2>
+      <p id="twofa-dialog-help" class="muted">Enter your current password to confirm this change.</p>
+    </div>
+    <form method="post" data-requires-internet>
+      {% csrf_token %}
+      <input type="hidden" name="twofa_action" value="{% if two_factor_enabled %}disable{% else %}enable{% endif %}">
+      {% include "includes/_form_errors.html" with form=twofa_form %}
+      {% include "includes/_field.html" with field=twofa_form.current_password icon="lock" %}
+      <div class="form-actions settings-dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">{% if two_factor_enabled %}Turn off{% else %}Turn on{% endif %}</button>
+      </div>
+    </form>
+  </dialog>
 </div>
 {% endblock %}
-{% block extra_js %}<script src="{% static 'js/password.js' %}" defer></script>{% endblock %}
+{% block extra_js %}
+<script src="{% static 'js/password.js' %}" defer></script>
+<script src="{% static 'js/settings.js' %}" defer></script>
+{% endblock %}

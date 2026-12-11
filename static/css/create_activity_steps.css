@@ -1,0 +1,115 @@
+/* Four-step Create/Edit Activity form. Uses only the shared Togethr tokens. */
+.activity-step-layout { width: 100%; max-width: 1440px; min-width: 0; margin-inline: auto; }
+.activity-step-form { max-width: none; min-width: 0; }
+.activity-step-form .step { min-width: 0; margin: 0; padding: 0; border: 0; }
+.activity-step-form .step[hidden] { display: none; }
+.activity-step-form .step-title { margin: 8px 0 4px; font-size: clamp(1.15rem, 4vw, 1.45rem); }
+.activity-step-form .step-hint { margin: 0 0 18px; color: var(--text-secondary); font-size: .9rem; }
+.activity-step-form .form-grid-3 { grid-template-columns: 1fr; }
+.activity-step-form .field { min-width: 0; }
+.activity-step-form .input,
+.activity-step-form select.input,
+.activity-step-form textarea.input { min-height: 44px; }
+.activity-step-form textarea.input { min-height: 112px; }
+
+/* Existing progressive-step component, named for this page's clearer progress. */
+.activity-step-form .step-progress { margin-bottom: 22px; }
+.activity-step-form .step-count { margin: 0 0 10px; color: var(--text-secondary); font-size: .84rem; font-weight: 700; }
+.step-track { height: 8px; overflow: hidden; border-radius: 999px; background: var(--border); }
+.step-track span { display: block; width: 25%; height: 100%; border-radius: inherit; background: var(--primary); transition: width .2s ease; }
+.step-names { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.step-names li { min-width: 0; padding: 6px 4px; border-radius: var(--radius-sm); color: var(--text-muted); font-size: .72rem; font-weight: 700; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.step-names li.is-active { background: var(--primary-tint); color: var(--primary-text); }
+.step-names li.is-done { color: var(--primary-text); }
+.step-errors { min-height: 1.25rem; margin: 12px 0; color: var(--danger-text); font-size: .88rem; }
+.step-errors:empty { min-height: 0; margin: 0; }
+.activity-step-form [aria-invalid="true"] { border-color: var(--danger); }
+.activity-step-form .step-actions { display: flex; flex-wrap: wrap; gap: 10px; clear: both; padding-top: 20px; }
+.activity-step-form .step-actions .btn { min-height: 44px; min-width: 44px; }
+.activity-step-form .step-actions .btn-primary { flex: 1 1 140px; }
+.activity-step-form .step-actions .btn-secondary,
+.activity-step-form .step-actions .btn-ghost { flex: 0 1 auto; }
+.activity-step-form .step-actions [hidden] { display: none; }
+
+/* Step 1: real select remains available; cards enhance it when JS is ready. */
+.category-cards { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 12px 0 18px; }
+.category-card {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 12px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text);
+  cursor: pointer; font-weight: 700; text-align: left;
+}
+.category-card:hover { border-color: var(--primary-soft); background: var(--primary-tint); }
+.category-card:focus-visible { outline: none; box-shadow: var(--focus); border-color: var(--primary); }
+.category-card.is-selected { border-color: var(--primary); background: var(--primary-tint); color: var(--primary-text); }
+.category-card .icon { flex: 0 0 auto; width: 22px; height: 22px; }
+.steps-ready [data-category-select-field] { display: none; }
+
+/* Step 2 */
+.geo-city-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.geo-city-actions .btn { min-height: 44px; }
+.geo-attribution { margin-top: 8px; }
+
+/* Step 3: existing group_size select without JS; pills enhance it with JS. */
+.choice-pills { display: none; flex-wrap: wrap; gap: 8px; margin: -4px 0 18px; }
+.choice-pills[hidden] { display: none; }
+.choice-pill {
+  min-height: 44px; min-width: 64px; padding: 9px 14px; border: 1px solid var(--border-strong); border-radius: 999px;
+  background: var(--card); color: var(--text); cursor: pointer; font-weight: 700;
+}
+.choice-pill:hover { border-color: var(--primary-soft); background: var(--primary-tint); }
+.choice-pill:focus-visible { outline: none; box-shadow: var(--focus); border-color: var(--primary); }
+.choice-pill.is-selected { border-color: var(--primary); background: var(--primary-tint); color: var(--primary-text); }
+.steps-ready [data-group-select-field] { display: none; }
+.steps-ready .choice-pills { display: flex; }
+.activity-step-form [multiple] { min-height: 108px; }
+
+/* Step 4 + shared summary */
+.activity-step-form .fieldset { margin: 18px 0; padding: 0; border: 0; }
+.activity-step-form .field-label { margin: 0 0 8px; font-weight: 700; }
+.activity-summary { margin-top: 20px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--subtle-bg); }
+.activity-summary h3 { margin: 0 0 12px; font-size: 1rem; }
+.activity-summary dl { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 0; }
+.activity-summary dt { color: var(--text-secondary); font-size: .78rem; font-weight: 700; }
+.activity-summary dd { margin: 0 0 8px; overflow-wrap: anywhere; font-size: .9rem; white-space: pre-wrap; }
+
+/* Desktop live preview; intentionally absent on phones. */
+.activity-live-preview { display: none; min-width: 0; }
+.activity-live-preview h2 { margin-top: 0; }
+.preview-body { display: grid; gap: 14px; }
+.preview-cover { overflow: hidden; border-radius: var(--radius); background: var(--primary-tint); }
+.preview-cover img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.preview-placeholder { display: flex; align-items: center; justify-content: center; min-height: 150px; color: var(--text-muted); font-size: .88rem; }
+.preview-content { display: grid; gap: 8px; }
+.preview-content .pill { align-self: start; }
+.preview-title { margin: 0; overflow-wrap: anywhere; }
+.preview-meta { margin: 0; color: var(--text-secondary); font-size: .88rem; }
+.preview-desc { margin: 0; color: var(--text-secondary); font-size: .9rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.preview-people { margin: 0; color: var(--muted-text); font-size: .82rem; }
+
+/* Need ideas */
+#activity-suggest { margin-top: 20px; }
+#activity-suggest h3 { margin: 0 0 4px; }
+
+@media (min-width: 480px) {
+  .category-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .activity-step-form .form-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .activity-step-form .form-grid-3 .field:first-child { grid-column: 1 / -1; }
+  .activity-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+  .activity-summary dd { margin-bottom: 8px; }
+}
+@media (min-width: 720px) {
+  .activity-step-form .form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .activity-step-form .form-grid-3 .field:first-child { grid-column: auto; }
+}
+@media (min-width: 900px) { .category-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) {
+  .activity-step-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); gap: 24px; align-items: start; }
+  .activity-live-preview { display: block; position: sticky; top: 24px; padding: 18px; }
+}
+@media (min-width: 1200px) { .category-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 360px) {
+  .activity-step-form .step-actions .btn { width: 100%; }
+  .step-names { gap: 3px; }
+  .step-names li { font-size: .66rem; }
+}
+@media (prefers-reduced-motion: reduce) { .step-track span { transition: none; } }

@@ -259,8 +259,12 @@ def twofa_code(request):
             verify_code(user, form.cleaned_data["code"])
         except VerificationError as exc:
             form.add_error("code", exc.message)
+            log_activity(ActivityLog.TWOFA_LOGIN_FAILED, user=user, request=request,
+                         identifier=user.username, description=exc.message)
         else:
             clear_twofa(request)
+            log_activity(ActivityLog.TWOFA_LOGIN_VERIFIED, user=user, request=request,
+                         description="Login code verified")
             if pending.get("purpose") == "enable":
                 profile = user.profile
                 profile.two_factor_enabled = True

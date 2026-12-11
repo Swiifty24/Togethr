@@ -61,7 +61,14 @@ class ActivityForm(StyledFormMixin, forms.ModelForm):
 
     def clean_cover_image(self):
         image = self.cleaned_data.get("cover_image")
-        if image and hasattr(image, "size") and image.size > MAX_IMAGE_MB * 1024 * 1024:
+        # On edit, Django may pass an already-committed FieldFile when no
+        # replacement was uploaded. Only inspect sizes for newly uploaded files.
+        if (
+            image
+            and not getattr(image, "_committed", False)
+            and hasattr(image, "size")
+            and image.size > MAX_IMAGE_MB * 1024 * 1024
+        ):
             raise forms.ValidationError(f"Please choose an image under {MAX_IMAGE_MB} MB.")
         return image
 
@@ -83,7 +90,10 @@ class ActivityForm(StyledFormMixin, forms.ModelForm):
 
     def save(self, commit=True):
         obj = super().save(commit=False)
-        if self.cleaned_data.get("remove_cover") and not self.cleaned_data.get("cover_image"):
+        cover = self.cleaned_data.get("cover_image")
+        # On edit, Django supplies the current FieldFile when no replacement was uploaded.
+        has_new_upload = bool(cover) and not getattr(cover, "_committed", False)
+        if self.cleaned_data.get("remove_cover") and not has_new_upload:
             obj.cover_image = ""
         if commit:
             obj.save()

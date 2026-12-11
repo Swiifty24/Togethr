@@ -1,10 +1,12 @@
 import calendar as pycal
 import json
+import re
 from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Case, Count, F, IntegerField, Q, When
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -22,6 +24,8 @@ from .ratelimit import too_many
 from .services import ActivityError
 from .suggestions import (
     MISSING_MODEL_NOTE,
+    NO_MATCH_NOTE,
+    OTHER_TEXT_NOTE,
     RATE_LIMIT_NOTE,
     allowed_invitee_queryset,
     suggest_for_group,
@@ -31,6 +35,27 @@ TABS = [
     ("all", "All"), ("created", "Created by me"), ("joined", "Joined"),
     ("upcoming", "Upcoming"), ("completed", "Completed"), ("canceled", "Canceled"),
 ]
+
+# Fields shown on each Create/Edit Activity step. Server errors reopen the
+# earliest step containing an invalid field; client-side checks are only a hint.
+ACTIVITY_STEP_FIELDS = (
+    ("title", "category"),
+    ("date", "start_time", "end_time", "location"),
+    ("min_participants", "max_participants", "group_size", "budget"),
+    ("description", "cover_image", "visibility", "remove_cover"),
+)
+
+
+def activity_start_step(form):
+    """Return the 1-based step containing the first server-side error."""
+    error_fields = set(form.errors)
+    if not error_fields:
+        return 1
+    for number, fields in enumerate(ACTIVITY_STEP_FIELDS, start=1):
+        if error_fields.intersection(fields):
+            return number
+    # Non-field errors, and any unexpected form errors, reopen safely at step 1.
+    return 1
 
 
 # ---- helpers ---------------------------------------------------------------
@@ -163,19 +188,75 @@ def my_activities(request):
 
 
 # ---- Create / edit / cancel -----------------------------------------------
+def _invitation_user_ids(raw_values):
+    """Return unique integer ids; report malformed non-empty values."""
+    ids, seen, valid_format = [], set(), True
+    for raw in raw_values:
+        text = str(raw).strip()
+        if not text:
+            valid_format = False
+            continue
+        try:
+            pk = int(text)
+        except ValueError:
+            valid_format = False
+            continue
+        if pk < 1:
+            valid_format = False
+            continue
+        if pk in seen:
+            continue
+        seen.add(pk)
+        ids.append(pk)
+    return ids, valid_format
+
+
 @login_required
 @never_cache
 def create(request):
     form = ActivityForm(request.POST or None, request.FILES or None)
+    invitable_users = list(allowed_invitee_queryset(request.user))
+    start_step = activity_start_step(form) if request.method == "POST" else 1
+
     if request.method == "POST" and form.is_valid():
-        activity = form.save(commit=False)
-        activity.organizer = request.user
-        activity.save()
-        messages.success(request, "Your activity is live! Invite some friends to get things going.")
-        return redirect("activities:detail", pk=activity.pk)
+        requested_ids, valid_format = _invitation_user_ids(request.POST.getlist("invitee_ids"))
+        allowed_by_id = {person.pk: person for person in invitable_users}
+        disallowed_ids = [pk for pk in requested_ids if pk not in allowed_by_id]
+        if not valid_format or disallowed_ids:
+            form.add_error(None, "Choose only people you're allowed to invite.")
+            start_step = 3
+        else:
+            invited_users = [allowed_by_id[pk] for pk in requested_ids]
+            with transaction.atomic():
+                activity = form.save(commit=False)
+                activity.organizer = request.user
+                activity.save()
+                services.invite_users(activity, request.user, invited_users)
+            messages.success(request, "Activity created!")
+            return redirect("activities:detail", pk=activity.pk)
+
     return render(request, "activities/activity_form.html", {
-        "form": form, "activity": None, "invitable_users": allowed_invitee_queryset(request.user),
+        "form": form,
+        "activity": None,
+        "invitable_users": invitable_users,
+        "categories": Category.objects.all(),
+        "start_step": start_step,
     })
+
+
+def _suggestion_code(note):
+    """Small machine-readable status so the UI can colour the state correctly."""
+    if not note:
+        return "ok"
+    if note == MISSING_MODEL_NOTE:
+        return "no_model"
+    if note == NO_MATCH_NOTE:
+        return "no_match"
+    if note == OTHER_TEXT_NOTE:
+        return "other_text"
+    if note == RATE_LIMIT_NOTE:
+        return "rate_limited"
+    return "too_few"
 
 
 @login_required
@@ -183,12 +264,14 @@ def create(request):
 def suggest_activities(request):
     """Login-required, rate-limited JSON endpoint for create-page suggestions.
 
-    Re-validates invitee ids against what the organizer may invite; returns
-    aggregate top-3 suggestions only; never breaks the page on missing model.
+    Re-validates invitee ids against what the organizer may invite; filters the
+    catalog by the chosen category and/or typed text; returns aggregate
+    top-5 suggestions only; never breaks the page on a missing model.
     """
     key = f"suggest_activities:{request.user.pk}"
     if too_many(key, limit=20, window_seconds=60):
-        return JsonResponse({"ok": False, "note": RATE_LIMIT_NOTE, "suggestions": []}, status=429)
+        return JsonResponse({"ok": False, "code": "rate_limited",
+                             "note": RATE_LIMIT_NOTE, "suggestions": []}, status=429)
 
     data = {}
     if request.content_type == "application/json":
@@ -220,18 +303,29 @@ def suggest_activities(request):
     if group_size is not None and group_size < 0:
         group_size = None
 
+    raw_category = str(field("category", "") or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", raw_category):
+        raw_category = ""  # only a plain slug ever reaches the catalog filter
+
     try:
         ok, suggestions, note = suggest_for_group(
             request.user,
             invitee_ids=invitee_ids,
             group_size=group_size,
             area=str(field("area", "") or ""),
-            top_n=3,
+            top_n=5,
+            category=raw_category,
+            query=str(field("query", "") or ""),
         )
     except Exception:
         ok, suggestions, note = False, [], MISSING_MODEL_NOTE
 
-    return JsonResponse({"ok": ok, "suggestions": suggestions, "note": note})
+    return JsonResponse({
+        "ok": ok,
+        "code": _suggestion_code(note),
+        "suggestions": suggestions,
+        "note": note,
+    })
 
 
 @login_required
@@ -254,7 +348,13 @@ def edit(request, pk):
         services.notify_changes(activity, labels)
         messages.success(request, "Your changes were saved.")
         return redirect("activities:detail", pk=pk)
-    return render(request, "activities/activity_form.html", {"form": form, "activity": activity})
+    return render(request, "activities/activity_form.html", {
+        "form": form,
+        "activity": activity,
+        "invitable_users": allowed_invitee_queryset(request.user),
+        "categories": Category.objects.all(),
+        "start_step": activity_start_step(form) if request.method == "POST" else 1,
+    })
 
 
 @login_required

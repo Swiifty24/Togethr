@@ -6,7 +6,7 @@
     <h1 id="welcome-title">Welcome back, {{ user.get_short_name }}!</h1>
     <p class="welcome-lead">Find something fun to do or bring your friends together.</p>
     <p class="muted">Browse plans other people are putting together, join the ones that sound good, or start your own and invite your circle.</p>
-    <a class="btn btn-primary btn-lg" href="{% url 'activities:create' %}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Create Activity</a>
+    <a class="btn btn-secondary btn-lg" href="{% url 'activities:home' %}#explore">Explore activities</a>
   </div>
   <div class="welcome-art">{% include "includes/_avatar.html" with u=user size="avatar-xxl" %}</div>
 </section>
@@ -48,7 +48,7 @@
     <svg class="icon icon-lg" aria-hidden="true"><use href="#i-search"/></svg>
     <h3>{% if filters_active %}Nothing matches your search{% else %}No activities to explore yet{% endif %}</h3>
     <p>{% if filters_active %}Try different words or clear the filters.{% else %}Be the first to plan something and invite people.{% endif %}</p>
-    {% if filters_active %}<a class="btn btn-secondary" href="{% url 'activities:home' %}">Clear Filters</a>{% else %}<a class="btn btn-primary" href="{% url 'activities:create' %}">Create Activity</a>{% endif %}
+    {% if filters_active %}<a class="btn btn-secondary" href="{% url 'activities:home' %}">Clear Filters</a>{% endif %}
   </div>
   {% endif %}
 </section>
@@ -71,6 +71,5 @@
 
 <section class="promo" aria-labelledby="promo-title">
   <div><h2 id="promo-title">Have something in mind?</h2><p>Bring your friends together and create an activity everyone can enjoy.</p></div>
-  <a class="btn btn-primary btn-lg" href="{% url 'activities:create' %}">Create an Activity</a>
 </section>
 {% endblock %}

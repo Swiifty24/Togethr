@@ -91,10 +91,12 @@ def main():
     positives = int(y.sum())
     total = int(len(y))
     positive_share = positives / total if total else 0.0
+    majority_baseline = max(positive_share, 1 - positive_share)
     print(f"Dataset: {dataset_path}")
     print(f"rows={total}  people={groups.nunique()}  activity types={len(ACTIVITY_NAMES)}")
     print(f"joined=1: {positives} ({positive_share:.1%})  |  joined=0: {total - positives} "
           f"({1 - positive_share:.1%})")
+    print(f"majority baseline (always predict the bigger class) = {majority_baseline:.4f}")
 
     # Split BY PERSON: no person_id appears in both train and test.
     splitter = GroupShuffleSplit(n_splits=1, test_size=TEST_SIZE, random_state=SEED)
@@ -144,6 +146,7 @@ def main():
         "rows": total,
         "people": int(groups.nunique()),
         "positive_share": round(positive_share, 4),
+        "majority_baseline": round(majority_baseline, 4),
         "train_rows": len(train_idx),
         "test_rows": len(test_idx),
         "train_people": int(train_people),

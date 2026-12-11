@@ -223,7 +223,7 @@ input[type="file"].input { padding: 9px 12px; }
   .menu-btn { display: none; }
   .topbar { justify-content: space-between; }
   .bottom-nav {
-    display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+    display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--card); border-top: 1px solid var(--border); box-shadow: var(--shadow);
   }
   .bn-link { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; min-height: 50px; justify-content: center; background: none; border: 0; color: var(--muted-text); font-size: .7rem; font-weight: 700; cursor: pointer; border-radius: var(--radius-sm); }
@@ -281,4 +281,27 @@ input[type="file"].input { padding: 9px 12px; }
   .suggest-item { flex-direction: row; align-items: center; justify-content: space-between; }
   .suggest-item .suggest-reason { margin-right: auto; margin-left: 12px; }
 }
+
+/* Category "Other" text input: animated open under the cards (create page) */
+.category-other {
+  max-height: 0; margin-top: 0; opacity: 0; overflow: hidden;
+  transition: max-height .25s ease, opacity .2s ease, margin-top .2s ease;
+}
+.category-other.is-open { max-height: 220px; margin-top: 12px; opacity: 1; }
+.category-other label { display: block; font-weight: 600; margin-bottom: 6px; }
+.category-other .help { margin: 4px 0 0; }
+.category-other .error-text { margin: 4px 0 0; color: var(--danger); font-weight: 600; }
+
+/* Suggestion rows: icon, title, coarse match band, aggregate reason */
+.suggest-item-main { display: flex; align-items: center; gap: 8px; }
+.suggest-icon { color: var(--primary); flex: none; }
+.suggest-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.suggest-item .suggest-meta .suggest-reason { margin: 0; }
+.suggest-match {
+  font-size: .78rem; font-weight: 700; color: var(--primary);
+  background: var(--primary-tint); border-radius: 999px; padding: 2px 8px;
+  white-space: nowrap;
+}
+.suggest-note.is-error { color: var(--danger); font-weight: 600; }
+.suggest-retry { margin-top: 8px; }
 

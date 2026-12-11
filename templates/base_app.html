@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/activities.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/activities.css' %}"><link rel="stylesheet" href="{% static 'css/floating_create.css' %}">{% endblock %}
 {% block body_class %}app-body{% endblock %}
 {% block body %}
 {% with ns=request.resolver_match.namespace name=request.resolver_match.url_name %}
@@ -13,7 +13,6 @@
     <nav class="side-nav" aria-label="Main">
       <a class="side-link{% if ns == 'activities' and name == 'home' %} active{% endif %}" href="{% url 'activities:home' %}"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Home</a>
       <a class="side-link{% if ns == 'activities' and name == 'my_activities' or ns == 'activities' and name == 'detail' or ns == 'activities' and name == 'edit' or ns == 'activities' and name == 'cancel' or ns == 'activities' and name == 'participants' %} active{% endif %}" href="{% url 'activities:my_activities' %}"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>My Activities</a>
-      <a class="side-link{% if ns == 'activities' and name == 'create' %} active{% endif %}" href="{% url 'activities:create' %}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Create Activity</a>
       <a class="side-link{% if ns == 'activities' and name == 'invitations' %} active{% endif %}" href="{% url 'activities:invitations' %}"><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>Invited Activities{% if pending_invitations %}<span class="count-pill" aria-label="{{ pending_invitations }} waiting for your reply">{{ pending_invitations }}</span>{% endif %}</a>
       <a class="side-link{% if ns == 'activities' and name == 'calendar' %} active{% endif %}" href="{% url 'activities:calendar' %}"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Calendar</a>
       <a class="side-link{% if ns == 'members' and name == 'notifications' %} active{% endif %}" href="{% url 'members:notifications' %}"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Notifications{% if unread_notifications %}<span class="count-pill" aria-label="{{ unread_notifications }} unread">{{ unread_notifications }}</span>{% endif %}</a>
@@ -48,10 +47,16 @@
     </main>
   </div>
 
+  {% if ns == 'activities' and name == 'home' or ns == 'activities' and name == 'my_activities' or ns == 'activities' and name == 'invitations' or ns == 'activities' and name == 'calendar' %}
+  <a class="fab-create" href="{% url 'activities:create' %}" aria-label="Create activity">
+    <span class="fab-plus" aria-hidden="true">+</span>
+    <span class="fab-label">Create activity</span>
+  </a>
+  {% endif %}
+
   <nav class="bottom-nav" aria-label="Quick navigation">
     <a class="bn-link{% if ns == 'activities' and name == 'home' %} active{% endif %}" href="{% url 'activities:home' %}"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a>
     <a class="bn-link{% if ns == 'activities' and name == 'my_activities' %} active{% endif %}" href="{% url 'activities:my_activities' %}"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>Mine</span></a>
-    <a class="bn-create" href="{% url 'activities:create' %}" aria-label="Create Activity"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></a>
     <a class="bn-link{% if ns == 'activities' and name == 'invitations' %} active{% endif %}" href="{% url 'activities:invitations' %}"><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg><span>Invited</span>{% if pending_invitations %}<i class="bn-dot" aria-hidden="true"></i>{% endif %}</a>
     <button type="button" class="bn-link" data-sidebar-toggle aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg><span>More</span></button>
   </nav>

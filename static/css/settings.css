@@ -1,0 +1,189 @@
+/* Settings · three sections, progressive enhancement, 320–1440px. */
+.settings-page { width: 100%; max-width: 100%; min-width: 0; }
+.settings-page-head { margin-bottom: 18px; }
+.settings-page-head p { margin-bottom: 0; }
+
+.settings-tabs {
+  display: flex; flex-wrap: nowrap; gap: 4px; align-items: stretch;
+  min-width: 0; overflow-x: auto; margin-bottom: 20px; padding-bottom: 4px;
+  border-bottom: 1px solid var(--border); scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+.settings-tab {
+  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center;
+  min-width: max-content; min-height: 48px; padding: 10px 16px;
+  border-bottom: 3px solid transparent; margin-bottom: -5px;
+  color: var(--text-secondary); font-weight: 700; white-space: nowrap;
+}
+.settings-tab:hover { color: var(--text); text-decoration: none; }
+.settings-tab:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: 2px; box-shadow: none; }
+.settings-tab.is-active { color: var(--text); border-bottom-color: var(--text); }
+.settings-panels { min-width: 0; }
+.settings-panel { min-width: 0; margin-bottom: 20px; overflow-wrap: anywhere; }
+.settings-panel[hidden] { display: none; }
+.settings-panel h2 { margin-bottom: 16px; }
+.settings-panel h3 { margin-bottom: 4px; font-size: 1rem; }
+
+.settings-row {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  padding: 18px 0; border-top: 1px solid var(--border); min-width: 0;
+}
+.settings-row-copy { flex: 1 1 240px; min-width: 0; }
+.settings-row-copy p { margin: 4px 0 0; font-size: .9rem; }
+.settings-row-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 12px; min-height: 44px; }
+.settings-muted { color: var(--text-secondary); }
+.settings-muted time { display: inline; }
+.password-last-changed { font-size: .86rem; }
+
+.settings-status {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 28px;
+  padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
+  font-size: .78rem; font-weight: 700; line-height: 1.4; white-space: nowrap;
+}
+.settings-status.is-off { background: var(--bg); color: var(--text-secondary); border-color: var(--border-strong); }
+.settings-status.is-on { background: var(--success-bg); color: var(--success-text); border-color: var(--success-border); }
+
+.settings-toggle {
+  position: relative; flex: 0 0 auto; width: 52px; height: 44px; padding: 0;
+  border: 0; background: transparent; cursor: pointer; border-radius: var(--radius-sm);
+}
+.settings-toggle::before {
+  content: ""; position: absolute; inset: 8px 2px; border: 1px solid var(--border-strong);
+  border-radius: 999px; background: var(--bg); transition: background-color .15s, border-color .15s;
+}
+.settings-toggle::after {
+  content: ""; position: absolute; top: 12px; left: 6px; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--card); box-shadow: var(--shadow-sm); transition: transform .15s;
+}
+.settings-toggle[aria-checked="true"]::before { background: var(--success); border-color: var(--success); }
+.settings-toggle[aria-checked="true"]::after { transform: translateX(20px); }
+.settings-toggle:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: 2px; box-shadow: none; }
+.settings-toggle:focus-visible::before { border-color: var(--text-secondary); }
+
+/* Native <details>: Change expands inline; no JavaScript required. */
+.settings-expander { flex: 0 1 auto; min-width: 0; width: 100%; }
+.settings-expander > summary {
+  list-style: none; display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; margin-left: auto; cursor: pointer;
+}
+.settings-expander > summary::-webkit-details-marker { display: none; }
+.settings-expander > summary::marker { content: ""; }
+.password-row { flex-wrap: wrap; }
+.password-row .settings-row-copy { flex-basis: 240px; }
+.password-row .settings-expander { order: 3; }
+.password-row .settings-expander > summary { display: flex; width: 100%; margin-left: 0; }
+@media (min-width: 641px) {
+  .password-row .settings-expander { order: 0; width: auto; flex: 0 0 auto; }
+  .password-row .settings-expander > summary { width: auto; margin-left: auto; }
+  .password-row .settings-expander[open] { width: 100%; }
+}
+.settings-expander[open] > summary { margin-bottom: 14px; }
+.settings-expander summary.btn { text-decoration: none; }
+
+.settings-password-form {
+  width: 100%; max-width: 720px; margin: 14px 0 0; padding: 18px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
+}
+.settings-password-form h3 { margin-bottom: 16px; }
+.settings-password-form .field { margin-bottom: 16px; }
+.settings-password-form .input { min-width: 0; }
+.settings-password-form .input-wrap { min-width: 0; }
+.settings-password-form .has-toggle .input { padding-right: 54px; }
+.settings-password-form .toggle-visibility { width: 44px; height: 44px; right: 1px; }
+.settings-password-form .form-actions { margin-top: 14px; }
+
+/* Neutral focus, including invalid fields; error red is for messages, not focus. */
+.settings-password-form .input:focus,
+.settings-password-form .field.has-error .input:focus,
+.settings-dialog .input:focus,
+.settings-dialog .field.has-error .input:focus {
+  border-color: var(--text-secondary); box-shadow: none;
+  outline: 2px solid var(--text-secondary); outline-offset: 2px;
+}
+
+/* The rendered match/checklist replace Django's raw password help. */
+.settings-password-form .pw-rules { margin: -4px 0 18px; }
+.settings-page .pw-match { min-height: 1.4em; }
+.settings-page .pw-rules li { min-height: 24px; }
+
+.settings-recent { padding-top: 18px; border-top: 1px solid var(--border); }
+.settings-activity { display: grid; gap: 10px; margin-top: 12px; }
+.settings-activity-item {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  min-width: 0; padding: 8px 0; min-height: 44px;
+}
+.settings-activity-title { color: var(--text); font-weight: 600; font-size: .94rem; }
+.settings-activity-time { flex: 0 0 auto; color: var(--text-muted); font-size: .82rem; }
+.settings-empty { color: var(--text-muted); font-size: .94rem; margin: 12px 0 0; }
+
+.settings-kv dd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.settings-kv dd .badge { flex: 0 0 auto; }
+.settings-privacy-note { max-width: 620px; }
+.settings-privacy-note p { color: var(--text-secondary); }
+.settings-privacy-note .btn { min-height: 44px; }
+
+/* Small current-password dialog. */
+.settings-dialog {
+  width: min(420px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+  padding: 24px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--card); color: var(--text); box-shadow: var(--shadow);
+}
+.settings-dialog[open] { display: block; }
+.settings-dialog::backdrop { background: var(--backdrop); }
+.settings-dialog-head { margin-bottom: 18px; }
+.settings-dialog-head h2 { font-size: 1.2rem; margin-bottom: 6px; }
+.settings-dialog-head p { margin-bottom: 0; font-size: .9rem; }
+.settings-dialog .field { margin-bottom: 18px; }
+.settings-dialog .form-actions { justify-content: flex-end; }
+.settings-dialog .form-actions .btn { min-height: 44px; }
+
+/* Keep every control reachable at narrow widths; no horizontal page overflow. */
+.settings-page .btn, .settings-page button, .settings-page a, .settings-page summary,
+.settings-page input, .settings-page select, .settings-page textarea { min-height: 44px; }
+.settings-page .btn-sm { min-height: 44px; }
+.settings-page .field label { overflow-wrap: anywhere; }
+.settings-row-actions { flex-wrap: wrap; }
+.settings-status { max-width: 100%; white-space: normal; }
+.settings-status time { display: inline; }
+.settings-test-verified { margin: 10px 0 0; color: var(--success-text); font-weight: 600; font-size: .9rem; }
+.settings-preference-form { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.settings-preference-form .check-label { flex: 1 1 auto; min-height: 44px; }
+.settings-preference-form button { flex: 0 0 auto; }
+.settings-privacy-note { max-width: 620px; margin-top: 20px; }
+
+.settings-danger-zone {
+  margin-top: 24px; padding: 18px; border: 1px solid var(--danger-border); border-radius: var(--radius);
+  background: var(--danger-bg); min-width: 0;
+}
+.settings-danger-zone h3 { color: var(--danger-text); }
+.settings-danger-zone p { color: var(--text-secondary); }
+.settings-danger-zone .error-text { color: var(--danger-text); }
+.deletion-blocking-activities { display: grid; gap: 10px; margin: 12px 0; }
+.deletion-blocking-activities li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.deletion-blocking-activities a, .deletion-blocking-activities span { min-height: 44px; display: inline-flex; align-items: center; }
+.settings-delete-form .field { margin-bottom: 14px; }
+.settings-danger-zone .btn-danger { min-height: 44px; }
+
+@media (max-width: 520px) {
+  .settings-page-head { margin-bottom: 14px; }
+  .settings-panel { padding: 18px; }
+  .settings-row { flex-direction: column; align-items: stretch; gap: 12px; }
+  .settings-row-actions { justify-content: space-between; width: 100%; }
+  .settings-row-copy { flex-basis: auto; width: 100%; }
+  .settings-password-form { padding: 14px; }
+  .settings-password-form .form-actions { justify-content: stretch; }
+  .settings-password-form .form-actions .btn { width: 100%; }
+  .settings-activity-item { align-items: flex-start; flex-direction: column; gap: 2px; justify-content: center; }
+  .settings-activity-time { flex: 0 0 auto; }
+  .settings-dialog { padding: 18px; }
+  .settings-dialog .form-actions { flex-direction: column-reverse; }
+  .settings-dialog .form-actions .btn { width: 100%; }
+  .settings-preference-form { flex-direction: column; align-items: stretch; }
+  .settings-preference-form button { width: 100%; }
+  .settings-danger-zone { padding: 14px; }
+  .settings-status { width: 100%; }
+}
+
+@media (min-width: 1024px) {
+  .settings-page { max-width: 1120px; }
+}
