@@ -130,7 +130,7 @@ class CreateActivityStepTests(TestCase):
         self.assertContains(response, 'data-endpoint="%s"' % reverse("activities:suggest_activities"))
         self.assertContains(response, "Need ideas?")
         self.assertNotContains(response, "Suggest activity ideas")
-        self.assertContains(response, "We use your members' preferences. Nobody sees anyone's individual choices.")
+        self.assertContains(response, "We use your preferences (and anyone you pick). Nobody sees anyone's individual choices.")
         step_one = response.content.decode().split('data-step="1"', 1)[1].split('data-step="2"', 1)[0]
         self.assertNotIn("Pick invitees", step_one)
         self.assertNotIn("Pick people", step_one)

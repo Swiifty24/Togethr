@@ -7,8 +7,6 @@ from activities.tests.test_suggestions import prefs_user
 from ml.activity_catalog import ACTIVITY_TYPES, INTEREST_KEYS
 from ml.recommender import select_activities
 
-FRIENDLY = ("Not enough member preferences yet. At least 3 opted-in members need to "
-            "share their interests, budget, availability or area.")
 NO_MATCH = "No close match. Try another word or pick a category."
 PUBLIC_KEYS = {"name", "title", "category", "category_key", "category_id", "budget",
                "reason", "match"}
@@ -18,35 +16,55 @@ class CandidateSelectionTests(SimpleTestCase):
     """Catalog filtering/matching only; no model and no database needed."""
 
     def test_category_filter_returns_only_that_category(self):
-        candidates, matched = select_activities(category="sports-fitness")
-        self.assertTrue(matched)
+        candidates, status = select_activities(category="sports-fitness")
+        self.assertEqual(status, "ok")
         self.assertTrue(candidates)
         self.assertEqual({a["category"] for a in candidates}, {"sports-fitness"})
 
     def test_category_plus_title_stays_inside_the_category(self):
-        candidates, matched = select_activities(category="music-events", query="karaoke")
-        self.assertTrue(matched)
+        candidates, status = select_activities(category="music-events", query="karaoke")
+        self.assertEqual(status, "ok")
         self.assertEqual({a["category"] for a in candidates}, {"music-events"})
         self.assertIn("Karaoke Night", [a["name"] for a in candidates])
 
     def test_title_query_matches_catalog_keywords(self):
-        candidates, matched = select_activities(query="board games")
-        self.assertTrue(matched)
+        candidates, status = select_activities(query="board games")
+        self.assertEqual(status, "ok")
         self.assertEqual(candidates[0]["name"], "Board Games Night")
 
     def test_other_uses_the_typed_word(self):
-        candidates, matched = select_activities(category="other", query="pottery")
-        self.assertTrue(matched)
+        candidates, status = select_activities(category="other", query="pottery")
+        self.assertEqual(status, "ok")
         self.assertIn("Art Workshop", [a["name"] for a in candidates])
 
-    def test_no_close_match_returns_nothing(self):
-        candidates, matched = select_activities(query="underwater polo")
-        self.assertFalse(matched)
+    def test_gibberish_returns_popularity_fallback(self):
+        candidates, status = select_activities(query="asdfgh")
+        self.assertEqual(status, "fallback")
+        self.assertEqual(candidates, [])  # caller ranks whole catalog by model score
+
+    def test_weak_matches_return_closest_three_fallback(self):
+        candidates, status = select_activities(query="underwater polo")
+        if status == "fallback":
+            self.assertTrue(1 <= len(candidates) <= 3 or candidates == [])
+        else:
+            self.assertEqual(status, "ok")  # a weak word still matched something
+        for activity in candidates:
+            self.assertIn(activity["name"], [a["name"] for a in ACTIVITY_TYPES])
+
+    def test_punctuation_only_query_is_meaningless(self):
+        candidates, status = select_activities(query="!!!")
+        self.assertEqual(status, "none")
         self.assertEqual(candidates, [])
 
+    def test_typos_still_match(self):
+        candidates, _ = select_activities(query="kareoke")
+        self.assertIn("Karaoke Night", [a["name"] for a in candidates])
+        candidates, _ = select_activities(query="birthdays")
+        self.assertTrue(candidates)
+
     def test_unknown_category_falls_back_to_top_overall(self):
-        candidates, matched = select_activities(category="not-a-real-slug")
-        self.assertTrue(matched)
+        candidates, status = select_activities(category="not-a-real-slug")
+        self.assertEqual(status, "ok")
         self.assertEqual(len(candidates), len(ACTIVITY_TYPES))  # whole catalog, still catalog-only
 
 
@@ -105,11 +123,27 @@ class SuggestMatchingEndpointTests(TestCase):
         self.assertIn("Karaoke Night", [item["title"] for item in data["suggestions"]])
 
     def test_no_match_message(self):
-        data = self.client.post(self.url, {"query": "underwater polo"}).json()
+        data = self.client.post(self.url, {"query": "!!!"}).json()
         self.assertFalse(data["ok"])
         self.assertEqual(data["code"], "no_match")
         self.assertEqual(data["note"], NO_MATCH)
         self.assertEqual(data["suggestions"], [])
+
+    def test_nonsense_word_returns_closest_ideas_fallback(self):
+        data = self.client.post(self.url, {"query": "asdfgh"}).json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["code"], "approximate")
+        self.assertTrue(data["approximate"])
+        self.assertTrue(data["suggestions"])
+        self.assertEqual(data["note"],
+                         "No exact match for 'asdfgh'. Here are some ideas you might like.")
+
+    def test_weak_match_shows_closest_ideas(self):
+        data = self.client.post(self.url, {"query": "underwater polo"}).json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["code"], "approximate")
+        self.assertTrue(1 <= len(data["suggestions"]) <= 12)
+        self.assertTrue(data["note"].startswith("No exact match for 'underwater polo'."))
 
     def test_other_without_text_is_rejected(self):
         data = self.client.post(self.url, {"category": "other"}).json()
@@ -134,13 +168,13 @@ class SuggestMatchingEndpointTests(TestCase):
             self.assertNotIn(secret, body)
 
 
-class UnderThreeMembersTests(TestCase):
-    def test_note_only_when_fewer_than_three_opted_in_members(self):
+class SoloCreatorTests(TestCase):
+    def test_single_user_still_gets_suggestions(self):
         Category.objects.get_or_create(slug="movies", defaults={"name": "Movies & Film"})
         organizer = prefs_user("solo")
         self.client.force_login(organizer)
         data = self.client.post(reverse("activities:suggest_activities"), {"category": "movies"}).json()
-        self.assertFalse(data["ok"])
-        self.assertEqual(data["code"], "too_few")
-        self.assertEqual(data["note"], FRIENDLY)
-        self.assertEqual(data["suggestions"], [])
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["suggestions"])
+        self.assertEqual(data["basis_label"], "Based on your preferences")
+        self.assertEqual(data["friends"], 0)

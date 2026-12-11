@@ -2,12 +2,12 @@
   "seed": 42,
   "test_size": 0.2,
   "split": "GroupShuffleSplit by person_id; no person in both train and test",
-  "rows": 6000,
+  "rows": 7275,
   "people": 75,
-  "positive_share": 0.3668,
-  "majority_baseline": 0.6332,
-  "train_rows": 4800,
-  "test_rows": 1200,
+  "positive_share": 0.3566,
+  "majority_baseline": 0.6434,
+  "train_rows": 5820,
+  "test_rows": 1455,
   "train_people": 60,
   "test_people": 15,
   "feature_columns": [
@@ -34,49 +34,49 @@
   },
   "models": {
     "random_forest": {
-      "accuracy": 0.7042,
-      "precision": 0.6667,
-      "recall": 0.3135,
-      "f1": 0.4265,
+      "accuracy": 0.6948,
+      "precision": 0.6061,
+      "recall": 0.284,
+      "f1": 0.3867,
       "confusion_matrix": [
         [
-          713,
-          66
+          871,
+          91
         ],
         [
-          289,
-          132
+          353,
+          140
         ]
       ],
-      "test_positive_share": 0.3508,
-      "test_size": 1200
+      "test_positive_share": 0.3388,
+      "test_size": 1455
     },
     "logistic_regression": {
-      "accuracy": 0.7158,
-      "precision": 0.6942,
-      "recall": 0.3397,
-      "f1": 0.4561,
+      "accuracy": 0.7065,
+      "precision": 0.6542,
+      "recall": 0.284,
+      "f1": 0.396,
       "confusion_matrix": [
         [
-          716,
-          63
+          888,
+          74
         ],
         [
-          278,
-          143
+          353,
+          140
         ]
       ],
-      "test_positive_share": 0.3508,
-      "test_size": 1200
+      "test_positive_share": 0.3388,
+      "test_size": 1455
     }
   },
   "feature_importances": {
-    "interest_match": 0.5159260079818537,
-    "schedule_fit": 0.21808961516561193,
-    "area_match": 0.08291087145448267,
-    "group_fit": 0.07794101194945671,
-    "budget_fit": 0.0706861399160983,
-    "is_outdoor": 0.03444635353249665
+    "interest_match": 0.5823814941110119,
+    "schedule_fit": 0.17336911609139694,
+    "area_match": 0.07715809737226927,
+    "budget_fit": 0.07359686167656734,
+    "group_fit": 0.06577467203056084,
+    "is_outdoor": 0.02771975871819384
   },
   "sklearn_version": "1.9.1"
 }

@@ -1,14 +1,14 @@
+"""Group mode: only chosen, opted-in friends are averaged in; nothing leaks."""
 from unittest import mock
 
 from django.test import TestCase
 from django.urls import reverse
 
 from activities.models import Category
+from activities.tests.test_suggestions import FAKE, make_user, prefs_user
 
-from activities.tests.test_suggestions import FAKE, STRONG, prefs_user
 
-
-class SuggestionsOptInTests(TestCase):
+class SuggestionsGroupModeTests(TestCase):
     def setUp(self):
         Category.objects.get_or_create(slug="movies", defaults={"name": "Movies & Film"})
         self.organizer = prefs_user("org")
@@ -20,64 +20,59 @@ class SuggestionsOptInTests(TestCase):
         profile.use_in_suggestions = enabled
         profile.save(update_fields=["use_in_suggestions"])
 
-    def test_profile_default_is_opted_in(self):
-        self.assertTrue(self.organizer.profile.use_in_suggestions)
+    def test_creator_preferences_are_the_baseline(self):
+        # One account only: no invitees are needed for suggestions to work.
+        with mock.patch("activities.suggestions.recommend", return_value=FAKE) as recommend:
+            data = self.client.post(self.url, {}).json()
+        self.assertTrue(data["ok"])
+        passed = recommend.call_args.args[0]
+        self.assertEqual(len(passed), 1)
+        self.assertEqual(passed[0]["interests"], ["movies"])
+        self.assertEqual(passed[0]["budget"], "budget_low")
 
-    def test_opted_out_people_do_not_count_toward_minimum_three(self):
+    def test_group_mode_adds_chosen_opted_in_friends(self):
+        a = prefs_user("a", interests=["study-learning"])
+        with mock.patch("activities.suggestions.recommend", return_value=FAKE) as recommend:
+            data = self.client.post(self.url, {"invitee_ids": [a.pk]}).json()
+        self.assertTrue(data["ok"])
+        passed = recommend.call_args.args[0]
+        self.assertEqual(len(passed), 2)  # creator + the one chosen friend
+        self.assertIn("study-learning", passed[1]["interests"])
+        self.assertEqual(data["basis_label"], "Based on you + 1 friend")
+
+    def test_opted_out_invitee_is_ignored_without_leaking(self):
         a = prefs_user("a")
-        b = prefs_user("b")
+        b = prefs_user("b", interests=["hidden-interest"])
         self.set_suggestions_opt_in(b, False)
         with mock.patch("activities.suggestions.recommend", return_value=FAKE) as recommend:
             response = self.client.post(self.url, {"invitee_ids": [a.pk, b.pk]})
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.json()["ok"])
-        self.assertEqual(
-            response.json()["note"],
-            "Not enough member preferences yet. At least 3 opted-in members need to "
-            "share their interests, budget, availability or area.",
-        )
-        recommend.assert_not_called()
-
-    def test_opted_in_people_count_and_opted_out_people_are_not_passed_to_recommender(self):
-        a = prefs_user("a")
-        b = prefs_user("b")
-        self.set_suggestions_opt_in(b, False)
-        b.profile.interests = ["study-learning"]
-        b.profile.save(update_fields=["interests"])
-        # A separate opted-in member shows filtering without changing the minimum check.
-        c = prefs_user("c")
-        with mock.patch("activities.suggestions.recommend", return_value=FAKE) as recommend:
-            response = self.client.post(self.url, {"invitee_ids": [a.pk, b.pk, c.pk]})
-        self.assertTrue(response.json()["ok"])
+        data = response.json()
+        self.assertTrue(data["ok"])
         passed = recommend.call_args.args[0]
-        self.assertEqual(len(passed), 3)  # organizer + a + c; b is omitted
-        self.assertTrue(all(person["use_in_suggestions"] for person in passed))
-        self.assertTrue(all("study-learning" not in person["interests"] for person in passed))
+        self.assertEqual(len(passed), 2)  # creator + a; b contributes nothing
+        self.assertTrue(all("hidden-interest" not in person["interests"] for person in passed))
+        # The label counts who was selected, never how many were skipped.
+        self.assertEqual(data["basis_label"], "Based on you + 2 friends")
+        body = response.content.decode("utf-8")
+        for secret in ("hidden-interest", "b@example.com", "@b", "skipped", "ignored"):
+            self.assertNotIn(secret, body)
 
-    def test_opted_out_organizer_preferences_do_not_count_or_contribute(self):
-        a = prefs_user("a")
-        b = prefs_user("b")
-        c = prefs_user("c")
+    def test_creator_opted_out_still_uses_their_own_preferences(self):
         self.set_suggestions_opt_in(self.organizer, False)
         self.organizer.profile.interests = ["music-events"]
         self.organizer.profile.save(update_fields=["interests"])
         with mock.patch("activities.suggestions.recommend", return_value=FAKE) as recommend:
-            response = self.client.post(self.url, {"invitee_ids": [a.pk, b.pk, c.pk]})
-        self.assertTrue(response.json()["ok"])  # a + b + c are enough; organizer is not
+            data = self.client.post(self.url, {}).json()
+        self.assertTrue(data["ok"])
         passed = recommend.call_args.args[0]
-        self.assertEqual(len(passed), 3)
-        self.assertTrue(all("music-events" not in person["interests"] for person in passed))
-        # Opted-out organizer preferences are excluded, but explicit shared context can still apply.
-        self.assertEqual(len(passed), len([person for person in passed if person["use_in_suggestions"]]))
+        self.assertEqual(len(passed), 1)
+        self.assertIn("music-events", passed[0]["interests"])
 
-    def test_opted_out_organizer_alone_does_not_lower_an_opted_in_group(self):
-        self.set_suggestions_opt_in(self.organizer, False)
-        a = prefs_user("a")
-        b = prefs_user("b")
-        c = prefs_user("c")
+    def test_posted_invitee_ids_are_capped(self):
+        friends = [make_user(f"friend{i}") for i in range(35)]
         with mock.patch("activities.suggestions.recommend", return_value=FAKE) as recommend:
-            response = self.client.post(self.url, {"invitee_ids": [a.pk, b.pk, c.pk]})
-        self.assertTrue(response.json()["ok"])
+            data = self.client.post(self.url, {"invitee_ids": [f.pk for f in friends]}).json()
+        self.assertTrue(data["ok"])
         passed = recommend.call_args.args[0]
-        self.assertEqual(len(passed), 3)
-        self.assertTrue(all(person["use_in_suggestions"] for person in passed))
+        self.assertEqual(len(passed), 31)  # creator + at most 30 invited people
+        self.assertEqual(data["friends"], 30)

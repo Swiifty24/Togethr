@@ -277,6 +277,46 @@ input[type="file"].input { padding: 9px 12px; }
 .suggest-budget { font-size: .78rem; color: var(--text-secondary); text-transform: none; }
 .suggest-note { margin: 0; color: var(--muted-text); font-size: .9rem; }
 .suggest-disclaimer { margin-top: 8px; }
+.suggest-basis { margin: 6px 0 0; font-size: .78rem; color: var(--text-secondary); }
+.suggest-onboarding {
+  display: inline-block; margin-top: 8px; padding: 10px 12px;
+  font-size: .85rem; font-weight: 600; color: var(--primary);
+  background: var(--primary-tint); border: 1px solid var(--primary-soft);
+  border-radius: var(--radius-sm); text-decoration: none;
+}
+.suggest-onboarding:hover { background: var(--primary-soft); }
+.suggest-box-group { margin: 20px 0 4px; padding: 14px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+
+/* Home search autocomplete + recommendation labels */
+.d-search { position: relative; }
+.search-suggestions {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  box-shadow: var(--shadow); padding: 8px;
+  max-height: 320px; overflow-y: auto;
+}
+.search-suggestion {
+  display: block; width: 100%; min-height: 40px; padding: 9px 10px;
+  text-align: left; background: transparent; border: none; border-radius: var(--radius-sm);
+  color: var(--text); cursor: pointer; font-size: .9rem;
+}
+.search-suggestion:hover, .search-suggestion.is-active { background: var(--primary-tint); }
+.search-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.search-chip {
+  min-height: 36px; padding: 6px 12px; border-radius: 999px;
+  background: var(--primary-tint); border: 1px solid var(--border);
+  color: var(--primary-text); cursor: pointer; font-size: .85rem;
+}
+.search-chip:hover { background: var(--primary-soft); }
+.search-chips-label {
+  width: 100%; margin: 2px 4px; font-size: .78rem; color: var(--text-muted);
+}
+.search-clear {
+  display: inline-block; margin: 6px 4px 2px; font-size: .8rem;
+  color: var(--text-secondary); text-decoration: underline; cursor: pointer;
+}
+.suggest-match.pill { background: var(--success-bg); color: var(--success-text); }
+.recommend-reason { margin-top: 4px; }
 @media (min-width: 560px) {
   .suggest-item { flex-direction: row; align-items: center; justify-content: space-between; }
   .suggest-item .suggest-reason { margin-right: auto; margin-left: 12px; }

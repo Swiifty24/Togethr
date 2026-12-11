@@ -9,6 +9,7 @@ optional; blank profiles are scored with neutral defaults. Returns an empty list
 
 No personal identity is used or needed; nothing leaves the process.
 """
+import difflib
 import math
 import re
 import sys
@@ -117,8 +118,33 @@ ACTIVITY_KEYWORDS = {
 }
 
 OTHER_CATEGORY = "other"
-MATCH_THRESHOLD = 0.5  # below this a typed word is "no close match"
+MATCH_THRESHOLD = 0.5  # below this a typed word is "no exact match"
+NEAR_ZERO = 0.12       # best score under this is gibberish: rank whole catalog by popularity
+FUZZY_CUTOFF = 0.8     # difflib ratio for correcting tiny misspellings
+FALLBACK_TOP = 3       # closest ideas shown when nothing is an exact match
 MAX_CANDIDATES = 12     # keep model scoring cheap; only top_n are returned
+
+# One query word can stand for another word or phrase; all alternatives are
+# tried at once. Keys cover misspellings, English shorthand and Filipino terms.
+SYNONYMS = {
+    "bday": ("birthday",),
+    "kareoke": ("karaoke",),
+    "videoke": ("karaoke",),
+    "party": ("celebration", "party"),
+    "parties": ("party", "celebration"),
+    "partie": ("party", "celebration"),  # after simple plural stripping
+    "celebration": ("party", "celebration"),
+    "hangout": ("hang", "out"),
+    "hangouts": ("hang", "out"),
+    "anniv": ("anniversary",),
+    "grad": ("graduation",),
+    "monito": ("exchange", "gift"),
+    "monita": ("exchange", "gift"),
+    "xmas": ("christmas",),
+    "pasko": ("christmas", "holiday"),
+    "kaarawan": ("birthday",),
+    "handaan": ("party", "celebration"),
+}
 
 CATALOG_CATEGORIES = tuple(dict.fromkeys(a["category"] for a in ACTIVITY_TYPES))
 _WORD_RE = re.compile(r"[a-z0-9]+")
@@ -159,18 +185,41 @@ def _build_idf():
 
 
 _IDF = _build_idf()
+_VOCABULARY = tuple(sorted(_IDF))  # every known catalog term, for fuzzy matching
 
 
-def _similarity(activity, query_words):
-    """0..1 query/keyword overlap for one activity (rare words weigh more)."""
-    words = set(query_words)
-    if not words:
+def _concept(raw_word):
+    """One query word -> every catalog form it could match (synonyms + fuzzy)."""
+    word = raw_word.lower()
+    forms = {word, _singular(word)}
+    for form in list(forms):
+        forms.update(SYNONYMS.get(form, ()))
+    for form in list(forms):
+        if not form or form in _VOCABULARY:
+            continue
+        # Correct tiny misspellings like "kareoke"; unknown words just stay.
+        for close in difflib.get_close_matches(form, _VOCABULARY, n=1, cutoff=FUZZY_CUTOFF):
+            forms.add(close)
+    return forms
+
+
+def _similarity(activity, concepts, query_words=()):
+    """0..1 query/catalog overlap for one activity; rare matched words weigh more.
+
+    `concepts` is one expanded word set per typed query word; a concept counts
+    once when any of its alternatives appears in the activity.
+    """
+    if not concepts:
         return 0.0
     terms = _activity_terms(activity)
-    total = sum(_IDF.get(word, 1.0) for word in words) or 1.0
-    matched = sum(_IDF.get(word, 1.0) for word in words & terms)
+    total = sum(max(_IDF.get(w, 1.0) for w in concept) for concept in concepts) or 1.0
+    matched = 0.0
+    for concept in concepts:
+        hits = [w for w in concept if w in terms]
+        if hits:
+            matched += max(_IDF.get(w, 1.0) for w in hits)
     score = matched / total
-    if " ".join(query_words) in _activity_text(activity):
+    if query_words and " ".join(query_words) in _activity_text(activity):
         score = max(score, 0.9)
     return score
 
@@ -178,34 +227,44 @@ def _similarity(activity, query_words):
 def select_activities(category=None, query=None):
     """Pick catalog candidates for a category card and/or typed text.
 
-    Returns (activities, matched). `matched` is False only when typed text was
-    given and nothing in the catalog is close. Unknown category keys are
-    ignored. Never returns anything outside ACTIVITY_TYPES.
+    Returns (activities, status). `status` is "ok", "fallback" (nothing exact:
+    `activities` holds the closest ideas, or is empty so the caller ranks the
+    whole catalog by model popularity), or "none" (nothing could be matched).
+    Unknown category keys are ignored. Never returns anything outside
+    ACTIVITY_TYPES. A real category filters first; "Other" searches the whole
+    catalog.
     """
     category = (category or "").strip().lower()
     if category and category != OTHER_CATEGORY and category not in CATALOG_CATEGORIES:
         category = ""
-    words = _tokens(query)[:_MAX_QUERY_WORDS]
+    raw_words = _WORD_RE.findall(str(query or "").lower())[:_MAX_QUERY_WORDS]
 
-    if not words:
+    if not raw_words:
+        if str(query or "").strip():
+            return [], "none"  # punctuation-only / meaningless input
         if category and category != OTHER_CATEGORY:
-            return [a for a in ACTIVITY_TYPES if a["category"] == category], True
-        return list(ACTIVITY_TYPES), True  # no choices yet: top overall
+            return [a for a in ACTIVITY_TYPES if a["category"] == category], "ok"
+        return list(ACTIVITY_TYPES), "ok"  # no choices yet: top overall
+
+    concepts = [_concept(word) for word in raw_words]
 
     if category and category != OTHER_CATEGORY:
         # Whole category stays eligible; the typed title only re-orders it.
         pool = [a for a in ACTIVITY_TYPES if a["category"] == category]
-        pool.sort(key=lambda a: (-_similarity(a, words), a["name"]))
-        return pool, True
+        pool.sort(key=lambda a: (-_similarity(a, concepts, raw_words), a["name"]))
+        return pool, "ok"
 
     scored = sorted(
-        ((_similarity(a, words), a) for a in ACTIVITY_TYPES),
+        ((_similarity(a, concepts, raw_words), a) for a in ACTIVITY_TYPES),
         key=lambda pair: (-pair[0], pair[1]["name"]),
     )
+    best = scored[0][0] if scored else 0.0
+    if best < NEAR_ZERO:
+        return [], "fallback"  # gibberish: caller ranks whole catalog by popularity
     close = [activity for score, activity in scored if score >= MATCH_THRESHOLD]
-    if not close:
-        return [], False
-    return close[:MAX_CANDIDATES], True
+    if close:
+        return close[:MAX_CANDIDATES], "ok"
+    return [activity for _, activity in scored[:FALLBACK_TOP]], "fallback"
 
 
 def _score(users_preferences, group_context, activities, top_n):
@@ -282,6 +341,46 @@ def _score(users_preferences, group_context, activities, top_n):
     return scored[:top_n]
 
 
+def score_catalog_entries(user_preferences_, catalog_entries):
+    """Predicted join probability (0..1) for one person per catalog entry.
+
+    `user_preferences_` is one `_clean_user`-shaped dict (missing keys are
+    fine); `catalog_entries` are ACTIVITY_TYPES-shaped dicts. Returns a list
+    aligned with `catalog_entries`, or [] when the model is unavailable. No
+    personal identity is used; outputs are aggregate floats.
+    """
+    entries = list(catalog_entries or [])
+    if not entries:
+        return []
+    bundle = _load_bundle()
+    if bundle is None:
+        return []
+
+    model = bundle["model"]
+    feature_columns = tuple(bundle.get("feature_columns") or FEATURE_COLUMNS)
+    positive = _positive_index(model)
+
+    clean = _clean_user(user_preferences_)
+    clean["use_in_suggestions"] = True  # scoring one person explicitly asked
+
+    scores = []
+    for activity in entries:
+        try:
+            features = build_features(build_raw(activity, clean))
+            row = [features[name] for name in feature_columns if name in features]
+            if len(row) != len(feature_columns):
+                row = [features[name] for name in FEATURE_COLUMNS]
+            probability = float(model.predict_proba([row])[0][positive])
+        except Exception:
+            return []  # a broken model must never crash recommendations
+        if probability < 0.0:
+            probability = 0.0
+        elif probability > 1.0:
+            probability = 1.0
+        scores.append(probability)
+    return scores
+
+
 def recommend(users_preferences, group_context, top_n=3):
     """Return up to `top_n` {name, category, score, reason} dicts, or [] if no model.
 
@@ -299,11 +398,17 @@ def suggest(users_preferences, group_context, category=None, query=None, top_n=5
     """Category/text-aware suggestions, ranked by the same trained model.
 
     Candidates come from `select_activities`; the model then scores each of
-    them for the group exactly like `recommend`. Returns (scored, matched):
-    `matched` is False only when the typed text had no close catalog match.
-    An empty list with matched=True means the model is unavailable.
+    them for the group exactly like `recommend`. Returns (scored, status):
+    status is "ok", "fallback" (nothing exact; `scored` holds the closest
+    ideas, or popularity-ranked picks when nothing in the catalog was close),
+    or "none" (the query had nothing matchable). An empty list with "ok" means
+    the model is unavailable. `fallback` still only returns catalog entries.
     """
-    candidates, matched = select_activities(category, query)
+    candidates, status = select_activities(category, query)
+    if status == "none":
+        return [], status
     if not candidates:
-        return [], matched
-    return _score(users_preferences, group_context, candidates, top_n), matched
+        if status == "fallback":
+            return _score(users_preferences, group_context, ACTIVITY_TYPES, top_n), status
+        return [], status
+    return _score(users_preferences, group_context, candidates, top_n), status

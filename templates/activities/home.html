@@ -1,4 +1,5 @@
 {% extends "base_app.html" %}
+{% load static %}
 {% block title %}Home · {{ SITE_NAME }}{% endblock %}
 {% block content %}
 {% if show_onboarding_reminder %}
@@ -22,10 +23,14 @@
 </section>
 
 <form method="get" action="{% url 'activities:home' %}#explore" class="discover card" role="search" aria-label="Search activities">
-  <div class="d-search">
+  <div class="d-search" id="search-suggest"
+       data-endpoint="{% url 'activities:search_suggestions' %}"
+       data-user-interests="{{ user_interests_json }}">
     <label class="sr-only" for="f-q">Search activities</label>
     <div class="input-wrap has-icon"><svg class="icon input-icon" aria-hidden="true"><use href="#i-search"/></svg>
-      <input type="search" id="f-q" name="q" class="input" placeholder="Search titles and descriptions" value="{{ filters.q.value|default:'' }}"></div>
+      <input type="search" id="f-q" name="q" class="input" placeholder="Search titles and descriptions" value="{{ filters.q.value|default:'' }}"
+             autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="search-suggestions"></div>
+    <div id="search-suggestions" class="search-suggestions" role="listbox" hidden></div>
   </div>
   <div><label class="sr-only" for="f-cat">Category</label>
     <select id="f-cat" name="category" class="input select"><option value="">All categories</option>
@@ -45,7 +50,11 @@
   </div>
   <div><label class="sr-only" for="f-av">Availability</label>
     <select id="f-av" name="availability" class="input select"><option value="">Any availability</option><option value="open"{% if filters.availability.value == 'open' %} selected{% endif %}>Has open slots</option></select></div>
-  <div class="d-actions"><button type="submit" class="btn btn-primary">Search</button>{% if filters_active %}<a class="btn btn-ghost" href="{% url 'activities:home' %}">Clear Filters</a>{% endif %}</div>
+  <div class="d-actions"><button type="submit" class="btn btn-primary">Search</button>{% if filters_active %}<a class="btn btn-ghost" href="{% url 'activities:home' %}">Clear Filters</a>{% endif %}
+    <select id="f-sort" name="sort" class="input select" aria-label="Sort results">
+      <option value="best"{% if sort == 'best' %} selected{% endif %}>Best match</option>
+      <option value="soonest"{% if sort == 'soonest' %} selected{% endif %}>Soonest</option>
+    </select></div>
 </form>
 
 <section class="home-section" id="explore" aria-labelledby="explore-title">
@@ -72,10 +81,15 @@
   {% endif %}
 </section>
 
-{% if suggested %}
-<section class="home-section" aria-labelledby="sg-title">
-  <div class="section-head"><h2 id="sg-title">Suggested for you</h2></div>
-  <div class="act-grid">{% for a in suggested %}{% include "activities/_card.html" with mode="explore" %}{% endfor %}</div>
+{% if recommended %}
+<section class="home-section" aria-labelledby="rec-title">
+  <div class="section-head"><h2 id="rec-title">Recommended for you</h2></div>
+  <div class="act-grid">{% for a in recommended %}{% include "activities/_card.html" with mode="explore" %}{% endfor %}</div>
+</section>
+{% elif not has_preferences %}
+<section class="home-section" aria-labelledby="rec-title">
+  <div class="section-head"><h2 id="rec-title">Recommended for you</h2></div>
+  <a class="suggest-onboarding" href="{% url 'onboarding' %}">Answer a few questions for better suggestions</a>
 </section>
 {% endif %}
 
@@ -83,3 +97,4 @@
   <div><h2 id="promo-title">Have something in mind?</h2><p>Bring your friends together and create an activity everyone can enjoy.</p></div>
 </section>
 {% endblock %}
+{% block extra_js %}<script src="{% static 'js/search_suggestions.js' %}" defer></script>{% endblock %}

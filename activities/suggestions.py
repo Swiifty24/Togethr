@@ -1,24 +1,24 @@
-"""Group activity suggestions via ml.recommender, privacy-preserving.
+"""Activity suggestions from the creator's own profile, plus optional invitees.
 
-The server re-validates every invitee id against the set the organizer may
-actually invite (same rule as `activities.views.invite`: active, email-verified
-users; never trust ids from the browser). Only aggregate output is returned;
-no individual's preferences are ever exposed.
+The creator's saved onboarding answers are always the baseline input, so ideas
+work even for the first account in the system. Invitees the creator picks are
+averaged in by `ml.recommender` only when they allow suggestion use; opted-out
+people are dropped silently and never announced. Every preference stays
+server-side: the endpoint returns aggregate output only.
 """
 from accounts.models import User
+from activities.choices import DAYS
 from ml.activity_catalog import ACTIVITY_TYPES
 from ml.recommender import CATALOG_CATEGORIES, recommend, suggest
 
 from .models import Category
 
-MIN_PEOPLE_WITH_PREFERENCES = 3
 MAX_QUERY_LENGTH = 40
-FRIENDLY_NOTE = (
-    "Not enough member preferences yet. At least 3 opted-in members need to "
-    "share their interests, budget, availability or area."
-)
+MAX_INVITEES = 30  # a browser can post an arbitrarily long id list
+SOLO_BASIS_LABEL = "Based on your preferences"
 MISSING_MODEL_NOTE = "Suggestions aren't available right now. You can still create your activity."
 NO_MATCH_NOTE = "No close match. Try another word or pick a category."
+NO_EXACT_MATCH_NOTE = "No exact match for '{query}'. Here are some ideas you might like."
 OTHER_TEXT_NOTE = "Type your own category, then press Suggest ideas."
 RATE_LIMIT_NOTE = "Too many requests. Please wait a moment and try again."
 
@@ -64,25 +64,63 @@ def user_preferences(user):
     }
 
 
-def has_preferences(user):
+def _usual_time_days(profile):
+    """Onboarding asks a time of day only; expand it to every day for the model."""
+    slot = (getattr(profile, "usual_time", "") or "").strip().lower()
+    if slot not in {"morning", "afternoon", "evening"}:
+        return []
+    return [f"{day}_{slot}" for day, _ in DAYS]
+
+
+def creator_preferences(user):
+    """The creator's own baseline input, with onboarding answers included."""
+    profile = _profile(user)
     prefs = user_preferences(user)
-    return bool(prefs["use_in_suggestions"] and (
-        prefs["interests"] or prefs["availability"] or prefs["budget"]
-        or prefs["group_size"] or prefs["area"]
-    ))
+    # A saved availability grid wins; otherwise the onboarding time of day is used.
+    prefs["availability"] = _as_list(getattr(profile, "availability", None)) or _usual_time_days(profile)
+    # Own data on the creator's own page: the suggestions opt-out only hides a
+    # person from other people's groups, never from their own baseline.
+    prefs["use_in_suggestions"] = True
+    return prefs
 
 
-def _parse_ids(raw_ids):
-    """Only integer ids; everything else is ignored."""
+def creator_has_preferences(user):
+    """True only when the creator saved at least one real answer.
+
+    A brand-new or skipped profile (`onboarding_state` "pending"/"skipped") and a
+    default "both" setting count as no preferences, so the caller shows the
+    onboarding card and popularity-ranked ideas instead.
+    """
+    profile = _profile(user)
+    if profile is None:
+        return False
+    return bool(
+        _as_list(getattr(profile, "interests", None))
+        or _as_list(getattr(profile, "availability", None))
+        or (getattr(profile, "budget", "") or "").strip()
+        or (getattr(profile, "group_size", "") or "").strip()
+        or (getattr(profile, "location", "") or "").strip()
+        or (getattr(profile, "usual_time", "") or "").strip()
+        or (getattr(profile, "setting_preference", "") or "").strip() in ("indoor", "outdoor")
+    )
+
+
+def _parse_ids(raw_ids, limit=MAX_INVITEES):
+    """Only integer ids, in posted order, capped; everything else is ignored."""
     if raw_ids is None:
-        return set()
+        return []
     if isinstance(raw_ids, (str, int)):
         raw_ids = [raw_ids]
-    ids = set()
+    ids, seen = [], set()
     for value in raw_ids:
         text = str(value).strip()
         if text.isdigit():
-            ids.add(int(text))
+            pk = int(text)
+            if pk not in seen:
+                seen.add(pk)
+                ids.append(pk)
+        if len(ids) >= limit:
+            break
     return ids
 
 
@@ -119,59 +157,87 @@ def _public_suggestion(suggestion):
     }
 
 
+def _basis(selected_count, needs_preferences):
+    """Aggregate label only: never how many people were skipped or ignored."""
+    if selected_count:
+        label = (f"Based on you + {selected_count} friend" if selected_count == 1
+                 else f"Based on you + {selected_count} friends")
+    else:
+        label = SOLO_BASIS_LABEL
+    return {
+        "basis": "group" if selected_count else "you",
+        "basis_label": label,
+        "friends": selected_count,       # selected by the creator, not "used"
+        "needs_preferences": needs_preferences,
+    }
+
+
+def _run(preferences, context, category, query, top_n):
+    if category or query:
+        return suggest(preferences, context, category=category, query=query, top_n=top_n)
+    return recommend(preferences, context, top_n=top_n), "ok"
+
+
 def suggest_for_group(organizer, invitee_ids=None, group_size=None, area="", top_n=5,
                       category="", query=""):
-    """Return (ok, suggestions, note). Never raises; never exposes individuals."""
+    """Return (ok, suggestions, note, extra). Never raises; never exposes anyone.
+
+    `extra` carries the aggregate basis label and the "no preferences yet" flag.
+    """
     allowed_users = list(allowed_invitee_queryset(organizer))
     allowed_ids = {u.pk for u in allowed_users}
 
-    requested = _parse_ids(invitee_ids)
-    chosen = requested & allowed_ids  # server-side re-validation; invalid ids ignored
-    if not requested:
-        others = allowed_users  # no invitees chosen yet -> host's friends/members (invite rule)
-    else:
-        others = [u for u in allowed_users if u.pk in chosen]  # only valid requested ids; no fallback
+    # Server-side re-validation (same rule as the invite flow) + hard length cap.
+    selected = [pk for pk in _parse_ids(invitee_ids) if pk in allowed_ids]
+    selected_ids = set(selected)
+    # Only chosen people are added; opted-out people are ignored silently.
+    chosen = [u for u in allowed_users
+              if u.pk in selected_ids and user_preferences(u)["use_in_suggestions"]]
 
-    group = [organizer] + others
-    # Opted-out members are invisible to scoring and to the minimum-three check.
-    opted_in_group = [u for u in group if user_preferences(u)["use_in_suggestions"]]
-    people_with_prefs = sum(1 for u in opted_in_group if has_preferences(u))
-    if people_with_prefs < MIN_PEOPLE_WITH_PREFERENCES:
-        return False, [], FRIENDLY_NOTE
+    creator = creator_preferences(organizer)
+    needs_preferences = not creator_has_preferences(organizer)
+    preferences = [creator] + [user_preferences(user) for user in chosen]
+    extra = _basis(len(selected), needs_preferences)
 
     context = {}
     area = (area or "").strip()
     if area:
         context["area"] = area
-    else:
-        host_area = user_preferences(organizer)["area"]
-        if host_area and user_preferences(organizer)["use_in_suggestions"]:
-            context["area"] = host_area
+    elif creator["area"]:
+        context["area"] = creator["area"]  # creator's own baseline area
     if group_size:
         band = group_size_band(group_size)
         if band:
             context["group_size"] = band
+
+    # The creator's indoor/outdoor answer only steers their own solo ideas; a
+    # mixed group is never filtered by one person's setting.
+    setting = (getattr(_profile(organizer), "setting_preference", "") or "").strip().lower()
+    if not chosen and setting in ("indoor", "outdoor"):
+        context["indoor_outdoor"] = setting
 
     category = str(category or "").strip().lower()
     if category not in CATALOG_CATEGORIES:
         category = ""  # never trust a slug from the browser
     query = _clean_query(query)
     if category == "other" and not query:
-        return False, [], OTHER_TEXT_NOTE  # "Other" needs its own word
+        return False, [], OTHER_TEXT_NOTE, extra  # "Other" needs its own word
 
     try:
-        preferences = [user_preferences(u) for u in opted_in_group]
-        if category or query:
-            # Category/title-aware candidates, still ranked by the same model.
-            suggestions, matched = suggest(
-                preferences, context, category=category, query=query, top_n=top_n,
-            )
-            if not matched:
-                return False, [], NO_MATCH_NOTE
-        else:
-            suggestions = recommend(preferences, context, top_n=top_n)
+        suggestions, status = _run(preferences, context, category, query, top_n)
+        if status == "ok" and not suggestions and "indoor_outdoor" in context:
+            # A strict setting filter must never leave the creator with nothing.
+            context.pop("indoor_outdoor")
+            suggestions, status = _run(preferences, context, category, query, top_n)
     except Exception:
-        return False, [], MISSING_MODEL_NOTE  # recommender must never break the page
+        return False, [], MISSING_MODEL_NOTE, extra  # recommender must never break the page
+    if status == "none":
+        return False, [], NO_MATCH_NOTE, extra
     if not suggestions:
-        return False, [], MISSING_MODEL_NOTE
-    return True, [_public_suggestion(s) for s in suggestions], ""
+        return False, [], MISSING_MODEL_NOTE, extra
+    note = ""
+    if status == "fallback":
+        # Nothing exact; suggestions holds the closest or popularity-ranked ideas.
+        extra["approximate"] = True
+        note = NO_EXACT_MATCH_NOTE.format(query=query)
+    return True, [_public_suggestion(s) for s in suggestions], note, extra

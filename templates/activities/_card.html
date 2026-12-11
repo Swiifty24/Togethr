@@ -2,8 +2,9 @@
 <article class="act-card">
   <a class="act-cover-link" href="{% url 'activities:detail' a.pk %}" tabindex="-1" aria-hidden="true">{% include "includes/_cover.html" with a=a cls="cover-card" %}</a>
   <div class="act-body">
-    <div class="act-tags">{% if a.category %}<span class="pill">{{ a.category.name }}</span>{% endif %}{% include "includes/_activity_status.html" %}</div>
+    <div class="act-tags">{% if a.category %}<span class="pill">{{ a.category.name }}</span>{% endif %}{% if a.good_match %}<span class="pill suggest-match" title="Good match">Good match</span>{% endif %}{% include "includes/_activity_status.html" %}</div>
     <h3 class="act-title"><a href="{% url 'activities:detail' a.pk %}">{{ a.title }}</a></h3>
+    {% if a.recommendation_reason %}<p class="suggest-basis">{{ a.recommendation_reason }}</p>{% endif %}
     <p class="act-desc">{{ a.description|truncatechars:110 }}</p>
     <ul class="act-meta">
       <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-calendar"/></svg>{{ a.date|date:"D, M j" }}</li>

@@ -9,6 +9,7 @@ urlpatterns = [
     path("activities/", views.my_activities, name="my_activities"),
     path("activities/new/", views.create, name="create"),
     path("activities/suggest/", views.suggest_activities, name="suggest_activities"),
+    path("activities/search-suggestions/", views.search_suggestions, name="search_suggestions"),
     path("activities/<int:pk>/", views.detail, name="detail"),
     path("activities/<int:pk>/edit/", views.edit, name="edit"),
     path("activities/<int:pk>/cancel/", views.cancel, name="cancel"),

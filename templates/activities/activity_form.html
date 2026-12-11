@@ -65,14 +65,15 @@
         <input type="text" class="input" id="suggest-other-category" maxlength="40"
                autocomplete="off" placeholder="e.g. karaoke" data-step-ignore
                aria-describedby="suggest-other-help">
-        <p class="help" id="suggest-other-help">We only suggest activities that already exist in our catalog.</p>
+        <p class="help" id="suggest-other-help">Type an occasion or interest, like birthday, karaoke or pottery.</p>
         <p class="error-text" data-other-category-error role="alert" hidden></p>
       </div>
 
       <section class="suggest-box" id="activity-suggest" aria-labelledby="suggest-heading"
-               data-endpoint="{% url 'activities:suggest_activities' %}">
+               data-endpoint="{% url 'activities:suggest_activities' %}"
+               data-onboarding-url="{% url 'onboarding' %}">
         <h3 id="suggest-heading">Need ideas?</h3>
-        <p class="muted small">We use your members' preferences. Nobody sees anyone's individual choices.</p>
+        <p class="muted small">We use your preferences (and anyone you pick). Nobody sees anyone's individual choices.</p>
         {% csrf_token %}
         <div class="form-grid">
           <div class="field">
@@ -165,6 +166,16 @@
       </div>
 
       {% include "includes/_field.html" with field=form.budget %}
+
+      {% if not activity %}
+      <div class="suggest-box suggest-box-group" id="suggest-group"
+           aria-labelledby="suggest-group-heading">
+        <h3 id="suggest-group-heading">Ideas for this group</h3>
+        <p class="muted small">We combine your preferences with the friends you selected. Nobody sees anyone's individual choices.</p>
+        <button type="button" class="btn btn-secondary" id="suggest-run-group">Refresh suggestions for my group</button>
+        <div id="suggest-group-results" class="suggest-results" aria-live="polite" role="status"></div>
+      </div>
+      {% endif %}
 
       <div class="step-actions">
         <button type="button" class="btn btn-secondary" data-step-back>Back</button>

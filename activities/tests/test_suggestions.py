@@ -57,23 +57,23 @@ class SuggestionEndpointTests(TestCase):
         self.assertEqual(response.status_code, 429)
         self.assertEqual(response.json()["note"], "Too many requests. Please wait a moment and try again.")
 
-    def test_too_few_preferences_friendly_note(self):
-        # no other verified users; only organizer has preferences -> <3
-        response = self.client.post(self.url, {"group_size": 3})
+    def test_creator_alone_still_gets_suggestions(self):
+        # The only account in the system: their own preferences are the baseline.
+        self.assertEqual(User.objects.count(), 1)
+        with mock.patch("activities.suggestions.recommend", return_value=FAKE) as recommend:
+            response = self.client.post(self.url, {"group_size": 3})
         data = response.json()
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(data["ok"])
-        self.assertEqual(
-            data["note"],
-            "Not enough member preferences yet. At least 3 opted-in members need to "
-            "share their interests, budget, availability or area.",
-        )
-        self.assertEqual(data["suggestions"], [])
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["basis"], "you")
+        self.assertEqual(data["basis_label"], "Based on your preferences")
+        self.assertEqual(data["friends"], 0)
+        self.assertFalse(data["needs_preferences"])
+        self.assertEqual(len(recommend.call_args.args[0]), 1)  # creator only
 
     def test_missing_model_friendly_note_never_breaks(self):
-        a = prefs_user("a"); b = prefs_user("b")  # organizer + 2 = 3 with prefs
         with mock.patch("activities.suggestions.recommend", return_value=[]):
-            response = self.client.post(self.url, {"invitee_ids": [a.pk, b.pk], "group_size": 3})
+            response = self.client.post(self.url, {"group_size": 3})
         data = response.json()
         self.assertEqual(response.status_code, 200)
         self.assertFalse(data["ok"])
@@ -85,6 +85,8 @@ class SuggestionEndpointTests(TestCase):
             response = self.client.post(self.url, {"invitee_ids": [a.pk, b.pk], "group_size": 3, "area": "Manila"})
         data = response.json()
         self.assertTrue(data["ok"])
+        self.assertEqual(data["basis_label"], "Based on you + 2 friends")
+        self.assertEqual(data["friends"], 2)
         self.assertEqual(len(data["suggestions"]), 1)
         s = data["suggestions"][0]
         self.assertEqual(s["title"], "Movie Night")
@@ -121,26 +123,24 @@ class SuggestionEndpointTests(TestCase):
         passed_users = mock_rec.call_args.args[0]
         # Only organizer + the two valid invitees reach the recommender; intruder/unknown ids are dropped.
         self.assertEqual(len(passed_users), 3)
+        self.assertEqual(response.json()["basis_label"], "Based on you + 2 friends")
         for entry in passed_users:
             self.assertNotIn("intruder", str(entry))
 
-    def test_only_invalid_ids_do_not_fall_back_to_everyone(self):
-        prefs_user("a"); prefs_user("b")  # 3rd verified user exists but not requested
+    def test_only_invalid_ids_leave_the_creator_alone(self):
+        prefs_user("a"); prefs_user("b")  # other verified users exist but were not chosen
         with mock.patch("activities.suggestions.recommend", return_value=FAKE) as mock_rec:
             response = self.client.post(self.url, {"invitee_ids": [99999, "bogus"]})
         data = response.json()
-        # organizer alone < 3 with prefs -> note; invalid ids don't pull in others
-        self.assertFalse(data["ok"])
-        self.assertEqual(
-            data["note"],
-            "Not enough member preferences yet. At least 3 opted-in members need to "
-            "share their interests, budget, availability or area.",
-        )
-        mock_rec.assert_not_called()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["friends"], 0)
+        self.assertEqual(data["basis_label"], "Based on your preferences")
+        self.assertEqual(len(mock_rec.call_args.args[0]), 1)  # invalid ids add nobody
 
-    def test_no_invitees_falls_back_to_invitable_members(self):
-        prefs_user("a"); prefs_user("b")  # host's invitable members with preferences
+    def test_no_invitees_means_creator_only(self):
+        prefs_user("a"); prefs_user("b")  # other invitable members exist but were not selected
         with mock.patch("activities.suggestions.recommend", return_value=FAKE) as mock_rec:
             response = self.client.post(self.url, {"group_size": 3})
         self.assertTrue(response.json()["ok"])
-        self.assertTrue(mock_rec.called)
+        self.assertEqual(len(mock_rec.call_args.args[0]), 1)
+        self.assertEqual(response.json()["basis_label"], "Based on your preferences")

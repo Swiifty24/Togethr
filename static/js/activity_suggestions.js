@@ -9,6 +9,11 @@
   var runButton = document.getElementById("suggest-run");
   var results = document.getElementById("suggest-results");
   var endpoint = box.getAttribute("data-endpoint");
+  var onboardingUrl = box.getAttribute("data-onboarding-url") || "";
+  // Optional second box on Step 3 ("Who is coming?") for group-based ideas.
+  var groupBox = document.getElementById("suggest-group");
+  var groupButton = document.getElementById("suggest-run-group");
+  var groupResults = document.getElementById("suggest-group-results");
   var form = box.closest("form");
   var titleInput = form ? form.querySelector('[name="title"]') : null;
   var categorySelect = form ? form.querySelector('[name="category"]') : null;
@@ -67,28 +72,63 @@
     field.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function clearResults() {
-    results.textContent = "";
-    results.removeAttribute("aria-busy");
+  function clearResults(target) {
+    var container = target || results;
+    if (!container) return;
+    container.textContent = "";
+    container.removeAttribute("aria-busy");
   }
 
   // Always textContent; never innerHTML.
-  function showNote(text, options) {
+  function showNote(text, options, target) {
     var opts = options || {};
-    clearResults();
+    var container = target || results;
+    clearResults(container);
     var note = document.createElement("p");
     note.className = "suggest-note" + (opts.error ? " is-error" : "");
     note.textContent = text;
-    results.appendChild(note);
+    container.appendChild(note);
     if (opts.retry) {
       var retry = document.createElement("button");
       retry.type = "button";
       retry.className = "btn btn-secondary btn-sm suggest-retry";
       retry.textContent = "Try again";
       retry.addEventListener("click", function () {
-        requestSuggestions();
+        if (opts.onRetry) opts.onRetry();
+        else requestSuggestions();
       });
-      results.appendChild(retry);
+      container.appendChild(retry);
+    }
+  }
+
+  function prependNote(text, target) {
+    var container = target || results;
+    if (!container) return;
+    var note = document.createElement("p");
+    note.className = "suggest-note";
+    note.textContent = text; // aggregate only; echoes only what the user typed
+    container.insertBefore(note, container.firstChild);
+  }
+
+  // Aggregate-only footer: "Based on your preferences" / "Based on you + N friends",
+  // plus the onboarding card when the creator has no saved answers yet.
+  function showBasis(extra, target, options) {
+    var data = extra || {};
+    var opts = options || {};
+    var container = target || results;
+    if (!container) return;
+    if (data.basis_label && !opts.cardOnly) {
+      var line = document.createElement("p");
+      line.className = "suggest-basis";
+      line.textContent = data.basis_label;
+      container.appendChild(line);
+    }
+    if (data.needs_preferences && onboardingUrl) {
+      var card = document.createElement("a");
+      card.className = "suggest-onboarding";
+      card.href = onboardingUrl;
+      card.textContent = "Answer a few questions for better suggestions";
+      container.appendChild(card);
     }
   }
 
@@ -106,8 +146,10 @@
     return svg;
   }
 
-  function renderSuggestions(suggestions) {
-    clearResults();
+  function renderSuggestions(suggestions, target, options) {
+    var opts = options || {};
+    var container = target || results;
+    clearResults(container);
     suggestions.forEach(function (suggestion) {
       var item = document.createElement("button");
       item.type = "button"; // never submit
@@ -148,10 +190,25 @@
       item.addEventListener("click", function (event) {
         event.preventDefault();
         event.stopPropagation();
+        // Group ideas never overwrite a title/category the user already typed
+        // without an explicit confirmation.
+        if (opts.confirmOverwrite && !titleAndCategoryEmpty()) {
+          var fine = window.confirm(
+            "Replace your current title and category with \"" +
+            (suggestion.title || suggestion.name || "") + "\"?"
+          );
+          if (!fine) return;
+        }
         fillForm(suggestion); // does NOT submit
       });
-      results.appendChild(item);
+      container.appendChild(item);
     });
+  }
+
+  function titleAndCategoryEmpty() {
+    var title = titleInput ? titleInput.value.trim() : "";
+    var category = categorySelect ? categorySelect.value : "";
+    return !title && !category;
   }
 
   function chooseCategory(slug) {
@@ -254,10 +311,12 @@
     return location ? location.value.trim() : "";
   }
 
-  function requestSuggestions() {
+  function requestSuggestions(target, options) {
+    var opts = options || {};
+    var container = target || results;
     if (!endpoint) {
       showNote("Suggestions aren't available yet. You can still create your activity.",
-        { error: true });
+        { error: true }, container);
       return;
     }
 
@@ -272,9 +331,16 @@
     params.set("category", slug);
     params.set("query", query);
 
-    if (runButton) runButton.disabled = true;
-    showNote("Looking for ideas…");
-    results.setAttribute("aria-busy", "true");
+    var busyButton = opts.button || runButton;
+    if (busyButton) busyButton.disabled = true;
+    showNote("Looking for ideas…", null, container);
+    if (container) container.setAttribute("aria-busy", "true");
+
+    var retryOptions = {
+      error: true,
+      retry: true,
+      onRetry: function () { requestSuggestions(container, opts); }
+    };
 
     fetch(endpoint, {
       method: "POST",
@@ -290,40 +356,59 @@
         var data = result.data || {};
         var suggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
         if (result.ok && data.ok && suggestions.length) {
-          renderSuggestions(suggestions);
+          renderSuggestions(suggestions, container, opts);
+          if (data.note && data.approximate) prependNote(data.note, container); // closest ideas note
+          showBasis(data, container);
           return;
         }
         var code = data.code || (result.ok ? "empty" : "error");
         if (code === "no_model") {
-          showNote("Suggestions aren't available yet. The recommender model is missing.", { error: true, retry: true });
+          showNote("Suggestions aren't available yet. The recommender model is missing.",
+            retryOptions, container);
         } else if (code === "rate_limited" || code === "error") {
-          showNote(data.note || "Something went wrong. Please try again.", { error: true, retry: true });
+          showNote(data.note || "Something went wrong. Please try again.", retryOptions, container);
         } else if (data.note) {
-          showNote(data.note);
+          showNote(data.note, null, container);
         } else {
-          showNote("No suggestions yet. Try a different word or category.", { error: true, retry: true });
+          showNote("No suggestions yet. Try a different word or category.", retryOptions, container);
         }
+        if (data.needs_preferences) showBasis(data, container, { cardOnly: true });
       })
       .catch(function () {
         // Never break the page.
-        showNote("Something went wrong. Please try again.", { error: true, retry: true });
+        showNote("Something went wrong. Please try again.", retryOptions, container);
       })
       .then(function () {
-        if (runButton) runButton.disabled = false;
-        results.removeAttribute("aria-busy");
+        if (busyButton) busyButton.disabled = false;
+        if (container) container.removeAttribute("aria-busy");
       });
   }
 
   if (runButton) {
     runButton.addEventListener("click", function (event) {
       event.preventDefault(); // never submit the surrounding form
-      requestSuggestions();
+      requestSuggestions(results, {});
+    });
+  }
+
+  if (groupButton && groupResults) {
+    groupButton.addEventListener("click", function (event) {
+      event.preventDefault(); // never submit the surrounding form
+      requestSuggestions(groupResults, { confirmOverwrite: true, button: groupButton });
     });
   }
 
   if (form) {
     form.addEventListener("change", onContextChange);
     form.addEventListener("input", onContextChange);
+  }
+
+  // Picking or removing invitees makes the group ideas stale.
+  var inviteePicker = document.getElementById("suggest-invitees");
+  if (inviteePicker && groupResults) {
+    inviteePicker.addEventListener("change", function () {
+      clearResults(groupResults);
+    });
   }
 
   categoryCards().forEach(function (card) {

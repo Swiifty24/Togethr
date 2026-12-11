@@ -1,24 +1,35 @@
 import calendar as pycal
+import hashlib
 import json
 import re
 from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Case, Count, F, IntegerField, Q, When
+from django.db.models import Count, F, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import User
 
 from . import services
+from .choices import INTERESTS
 from .forms import ActivityForm, DiscoveryFilterForm
+from .matching import (
+    GOOD_MATCH,
+    MAX_SUGGESTIONS,
+    NEUTRAL_MATCH,
+    _word_suggestions,
+    recommendation_reason,
+    score_activities_for_user,
+)
 from .models import Activity, Category, Participation
 from .ratelimit import too_many
 from .services import ActivityError
@@ -27,7 +38,9 @@ from .suggestions import (
     NO_MATCH_NOTE,
     OTHER_TEXT_NOTE,
     RATE_LIMIT_NOTE,
+    SOLO_BASIS_LABEL,
     allowed_invitee_queryset,
+    creator_has_preferences,
     suggest_for_group,
 )
 
@@ -109,6 +122,91 @@ def _get_owned(request, pk):
     return activity
 
 
+def _best_match_page(user, queryset, query, page_number, page_size=9):
+    """Sort the first 50 matches by match score; append the rest by date.
+
+    Nothing is ever removed. Results are cached per query (aggregate match
+    flags only) so paging back/forth does not re-score.
+    """
+    key_query = query.copy()
+    key_query.pop("page", None)
+    digest = hashlib.sha256(key_query.urlencode().encode("utf-8")).hexdigest()
+    cache_key = f"home:best-order:{user.pk}:{digest}"
+
+    cached = cache.get(cache_key)
+    if cached is None:
+        matches = list(queryset)
+        first50, rest = matches[:50], matches[50:]
+        match_scores = score_activities_for_user(user, first50)
+        scored_first = sorted(
+            first50,
+            key=lambda a: (-match_scores.get(a.pk, NEUTRAL_MATCH), a.date, a.start_time, a.pk),
+        )
+        ordered_ids = [a.pk for a in scored_first] + [a.pk for a in rest]
+        good_match_ids = [a.pk for a in scored_first
+                          if match_scores.get(a.pk, 0.0) >= GOOD_MATCH]
+        cache.set(cache_key, {"ids": ordered_ids, "good_match": good_match_ids}, timeout=120)
+    else:
+        ordered_ids = cached.get("ids") or []
+        good_match_ids = cached.get("good_match") or []
+
+    paginator = Paginator(ordered_ids, page_size)
+    page = paginator.get_page(page_number)
+    ids_page = list(page.object_list)
+    if ids_page:
+        fetched = _with_people(Activity.objects.filter(pk__in=ids_page))
+        by_id = {a.pk: a for a in fetched}
+        items = []
+        for pk in ids_page:
+            activity = by_id.get(pk)
+            if activity is None:
+                continue
+            activity.good_match = pk in good_match_ids
+            items.append(activity)
+        page.object_list = _attach_my_response(items, user)
+    else:
+        page.object_list = []
+    return page
+
+
+def _recommended_for_user(user, today, limit=3):
+    """Up to `limit` upcoming activities the user can still act on, ranked by match."""
+    participated_ids = Participation.objects.filter(user=user).values("activity_id")
+    already_acted = Participation.objects.filter(
+        user=user, response__in=[Participation.JOIN, Participation.CANT_JOIN],
+    ).values("activity_id")
+
+    pool_queryset = (
+        _with_people(Activity.objects.filter(status__in=Activity.OPEN_STATUSES, date__gte=today))
+        .filter(Q(visibility=Activity.PUBLIC) | Q(pk__in=participated_ids))
+        .exclude(Q(organizer=user) | Q(pk__in=already_acted))
+        .distinct()
+        .order_by("date", "start_time", "pk")
+    )
+    pool = [a for a in pool_queryset if not a.has_ended][:50]
+    if not pool:
+        return []
+
+    match_scores = score_activities_for_user(user, pool)
+    pool.sort(key=lambda a: (-match_scores.get(a.pk, NEUTRAL_MATCH), a.date, a.start_time, a.pk))
+    top = _attach_my_response(pool[:limit], user)
+    for a in top:
+        a.recommendation_reason = recommendation_reason(user, a)
+    return top
+
+
+def _user_interests_json(user):
+    """The logged-in user's own interest keys + human-readable names, nothing else."""
+    profile = getattr(user, "profile", None)
+    saved = [v for v in (getattr(profile, "interests", None) or []) if isinstance(v, str)]
+    labels = dict(INTERESTS)
+    interests = [
+        {"key": key, "name": labels.get(key, key.replace("-", " ").title())}
+        for key in saved
+    ]
+    return json.dumps(interests[:MAX_SUGGESTIONS])  # chips: at most 5; own data only
+
+
 # ---- Home: discovery -------------------------------------------------------
 @login_required
 @never_cache
@@ -134,29 +232,37 @@ def home(request):
             explore = explore.filter(location__icontains=d["location"])
         if d.get("availability") == "open":
             explore = explore.filter(Q(max_participants__isnull=True) | Q(joined_count__lt=F("max_participants")))
-    page = Paginator(explore.order_by("date", "start_time", "pk"), 9).get_page(request.GET.get("page"))
-    page.object_list = _attach_my_response(page.object_list, user)
+    ordered_stream = explore.order_by("date", "start_time", "pk")
+
+    has_preferences = creator_has_preferences(user)
+    sort = (request.GET.get("sort") or "").strip().lower()
+    if sort not in ("best", "soonest"):
+        sort = "best" if has_preferences else "soonest"
+
+    query = request.GET.copy()
+    query.pop("page", None)
+
+    if sort == "best":
+        page = _best_match_page(user, ordered_stream, query, request.GET.get("page"), page_size=9)
+    else:
+        page = Paginator(ordered_stream, 9).get_page(request.GET.get("page"))
+        page.object_list = _attach_my_response(list(page.object_list), user)
 
     upcoming = _attach_my_response(
         _with_people(_mine(user).filter(status__in=Activity.OPEN_STATUSES, date__gte=today)).order_by("date", "start_time")[:4],
         user,
     )
 
-    seen = [a.pk for a in page.object_list] + [a.pk for a in upcoming]
-    liked = set(_mine(user).values_list("category_id", flat=True)) - {None}
-    suggested = _attach_my_response(
-        base.exclude(pk__in=seen).exclude(participations__user=user)
-        .annotate(match=Case(When(category_id__in=liked, then=0), default=1, output_field=IntegerField()))
-        .order_by("match", "date", "start_time")[:6],
-        user,
-    )
-    query = request.GET.copy()
-    query.pop("page", None)
+    recommended = _recommended_for_user(user, today, limit=3) if has_preferences else []
+
+    querystring = query.urlencode()
     profile = request.user.profile
     return render(request, "activities/home.html", {
         "filters": filters, "filters_active": filters.is_bound and filters.is_active,
-        "categories": Category.objects.all(), "page": page, "upcoming": upcoming, "suggested": suggested,
-        "querystring": query.urlencode(),
+        "categories": Category.objects.all(), "page": page, "upcoming": upcoming,
+        "recommended": recommended, "has_preferences": has_preferences,
+        "sort": sort, "querystring": querystring,
+        "user_interests_json": _user_interests_json(user),
         # Calm nudge until the onboarding questions are answered; staff never see it.
         "show_onboarding_reminder": (
             not request.user.is_staff and not request.user.is_superuser
@@ -262,7 +368,7 @@ def _suggestion_code(note):
         return "other_text"
     if note == RATE_LIMIT_NOTE:
         return "rate_limited"
-    return "too_few"
+    return "error"
 
 
 @login_required
@@ -314,7 +420,7 @@ def suggest_activities(request):
         raw_category = ""  # only a plain slug ever reaches the catalog filter
 
     try:
-        ok, suggestions, note = suggest_for_group(
+        ok, suggestions, note, extra = suggest_for_group(
             request.user,
             invitee_ids=invitee_ids,
             group_size=group_size,
@@ -325,13 +431,35 @@ def suggest_activities(request):
         )
     except Exception:
         ok, suggestions, note = False, [], MISSING_MODEL_NOTE
+        extra = {"basis": "you", "basis_label": SOLO_BASIS_LABEL,
+                 "friends": 0, "needs_preferences": False}
 
-    return JsonResponse({
+    payload = {
         "ok": ok,
-        "code": _suggestion_code(note),
+        "code": ("approximate" if extra.get("approximate") else _suggestion_code(note)),
         "suggestions": suggestions,
         "note": note,
-    })
+    }
+    payload.update(extra or {})
+    return JsonResponse(payload)
+
+
+@login_required
+@require_GET
+def search_suggestions(request):
+    """Autocomplete for the Home search box: plain strings, catalog-only.
+
+    GET + login required, rate limited, query trimmed/capped. Returns up to 5
+    matches from catalog activity names + keywords; nothing personal.
+    """
+    key = f"search_suggestions:{request.user.pk}"
+    if too_many(key, limit=60, window_seconds=60):
+        return JsonResponse({"suggestions": [], "note": RATE_LIMIT_NOTE}, status=429)
+
+    raw = str(request.GET.get("q", "") or "")
+    query = " ".join(raw.split())[:40]
+    suggestions = _word_suggestions(query, limit=MAX_SUGGESTIONS) if len(query) >= 2 else []
+    return JsonResponse({"suggestions": suggestions})
 
 
 @login_required

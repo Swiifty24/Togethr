@@ -15,7 +15,13 @@ PW = "Tr33house!Sky"
 
 
 def make_user(name):
-    return User.objects.create_user(name, f"{name}@example.com", PW, full_name=name.title())
+    user = User.objects.create_user(name, f"{name}@example.com", PW, full_name=name.title())
+    # These tests are about activities, not the onboarding wizard: a finished
+    # profile keeps the sign-in redirect on /home/.
+    profile = user.profile
+    profile.onboarding_state = "done"
+    profile.save(update_fields=["onboarding_state"])
+    return user
 
 
 def make_activity(organizer, **kw):
