@@ -1,0 +1,26 @@
+<div class="pref-grid">
+  <div class="field{% if pform.location.errors %} has-error{% endif %}">
+    <label for="{{ pform.location.id_for_label }}">Favorite places or areas</label>
+    {{ pform.location }}
+    {% for error in pform.location.errors %}<p class="error-text" role="alert">{{ error }}</p>{% endfor %}
+    <p class="help">Optional. A city, a neighborhood, or a spot you like.</p>
+  </div>
+
+  <div class="field{% if pform.setting_preference.errors %} has-error{% endif %}">
+    <label for="{{ pform.setting_preference.id_for_label }}">Preferred setting</label>
+    {{ pform.setting_preference }}
+    {% for error in pform.setting_preference.errors %}<p class="error-text" role="alert">{{ error }}</p>{% endfor %}
+  </div>
+
+  <div class="field{% if pform.budget.errors %} has-error{% endif %}">
+    <label for="{{ pform.budget.id_for_label }}">Budget per person</label>
+    {{ pform.budget }}
+    {% for error in pform.budget.errors %}<p class="error-text" role="alert">{{ error }}</p>{% endfor %}
+  </div>
+
+  <div class="field{% if pform.usual_time.errors %} has-error{% endif %}">
+    <label for="{{ pform.usual_time.id_for_label }}">Usual time of day</label>
+    {{ pform.usual_time }}
+    {% for error in pform.usual_time.errors %}<p class="error-text" role="alert">{{ error }}</p>{% endfor %}
+  </div>
+</div>

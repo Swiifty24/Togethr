@@ -142,6 +142,10 @@ class VerificationTests(TestCase):
 class LoginTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("sam", "sam@example.com", STRONG, full_name="Sam Reyes")
+        # This class tests role-based redirects, not onboarding; treat the account as set up.
+        profile = self.user.profile
+        profile.onboarding_state = "done"
+        profile.save(update_fields=["onboarding_state"])
 
     def login(self, ident="sam", pw=STRONG, **extra):
         return self.client.post(reverse("accounts:login"), {"identifier": ident, "password": pw, **extra})

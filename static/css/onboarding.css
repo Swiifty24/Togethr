@@ -1,0 +1,84 @@
+/* Onboarding wizard, shared preference questions and the Home reminder card.
+   Uses only the shared Togethr tokens from base.css. */
+
+.onboarding-layout { width: 100%; max-width: 720px; margin-inline: auto; min-width: 0; }
+.onboarding-form { min-width: 0; }
+.onboarding-form .step { min-width: 0; margin: 0; padding: 0; border: 0; }
+.onboarding-form .step[hidden] { display: none; }
+.onboarding-form .step-title { margin: 8px 0 4px; font-size: clamp(1.15rem, 4vw, 1.45rem); }
+.onboarding-form .step-hint { margin: 0 0 18px; color: var(--text-secondary); font-size: .9rem; }
+
+/* Progress */
+.onboarding-form .step-progress { margin-bottom: 22px; }
+.onboarding-form .step-count { margin: 0 0 10px; color: var(--text-secondary); font-size: .84rem; font-weight: 700; }
+.onboarding-form .step-track { height: 8px; overflow: hidden; border-radius: 999px; background: var(--border); }
+.onboarding-form .step-track span {
+  display: block; width: 33.3333%; height: 100%; border-radius: inherit;
+  background: var(--primary); transition: width .2s ease;
+}
+.onboarding-form .step-names {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  margin: 12px 0 0; padding: 0; list-style: none;
+}
+.onboarding-form .step-names li {
+  min-width: 0; padding: 6px 4px; border-radius: var(--radius-sm);
+  color: var(--text-muted); font-size: .72rem; font-weight: 700; line-height: 1.25;
+  text-align: center; overflow-wrap: anywhere;
+}
+.onboarding-form .step-names li.is-active { background: var(--primary-tint); color: var(--primary-text); }
+
+/* Preference cards (same idea as the Create Activity category cards) */
+.pref-field { min-width: 0; }
+.pref-label { display: block; margin-bottom: 6px; font-weight: 700; color: var(--text); }
+.pref-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0 4px; }
+.pref-card {
+  position: relative; display: flex; align-items: center; gap: 10px;
+  min-height: 56px; padding: 12px 14px; border: 1px solid var(--border-strong);
+  border-radius: var(--radius); background: var(--card); color: var(--text);
+  font-weight: 700; cursor: pointer;
+}
+.pref-card input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pref-card .icon { flex: 0 0 auto; width: 22px; height: 22px; color: var(--text-secondary); }
+.pref-card:hover { border-color: var(--primary-soft); background: var(--primary-tint); }
+.pref-card:has(input:checked) { border-color: var(--primary); background: var(--primary-tint); color: var(--primary-text); }
+.pref-card:has(input:checked) .icon { color: var(--primary); }
+.pref-card:has(input:focus-visible) { outline: none; box-shadow: var(--focus); border-color: var(--primary); }
+.pref-card:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+
+/* Step 2/3 fields */
+.pref-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.pref-grid .field { min-width: 0; }
+.pref-grid .input { min-height: 44px; }
+.pref-switch { margin-top: 16px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--primary-tint); }
+.pref-switch .help { margin: 4px 0 0; }
+
+/* Actions */
+.onboarding-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border);
+}
+.onboarding-actions .btn { min-height: 44px; }
+.onboarding-skip { margin-inline-start: auto; }
+.onboarding-actions [hidden] { display: none; }
+
+/* Settings: same questions, inline section */
+.onboarding-inline { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
+.onboarding-inline .pref-grid { margin-top: 8px; }
+.onboarding-inline .btn { margin-top: 14px; min-height: 44px; }
+
+/* Home reminder: calm card, no popup */
+.onboarding-reminder { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 18px; }
+.onboarding-reminder h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.onboarding-reminder p { margin: 0; color: var(--text-secondary); font-size: .9rem; }
+.onboarding-reminder .btn { min-height: 44px; margin-inline-start: auto; }
+
+@media (max-width: 560px) {
+  .pref-cards { grid-template-columns: 1fr; }
+  .pref-grid { grid-template-columns: 1fr; }
+  .onboarding-skip { margin-inline-start: 0; }
+  .onboarding-reminder .btn { margin-inline-start: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-form .step-track span { transition: none; }
+}

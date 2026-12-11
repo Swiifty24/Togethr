@@ -1,0 +1,16 @@
+<div class="pref-grid">
+  <div class="field{% if pform.group_size.errors %} has-error{% endif %}">
+    <label for="{{ pform.group_size.id_for_label }}">Who do you usually hang out with?</label>
+    {{ pform.group_size }}
+    {% for error in pform.group_size.errors %}<p class="error-text" role="alert">{{ error }}</p>{% endfor %}
+  </div>
+</div>
+
+<div class="pref-switch">
+  <label class="check-label" for="id_pref_use_in_suggestions">
+    <input type="checkbox" class="checkbox" name="use_in_suggestions" id="id_pref_use_in_suggestions"
+           value="1" {% if pform.use_in_suggestions.value %}checked{% endif %}>
+    <span>Use my answers for activity suggestions</span>
+  </label>
+  <p class="help">Nobody sees your individual answers.</p>
+</div>

@@ -31,9 +31,23 @@ def clear_twofa(request):
     request.session.pop(TWOFA_SESSION_KEY, None)
 
 
+def needs_onboarding(user):
+    """New accounts chose "pending"; staff and the administrator never see the wizard."""
+    if not getattr(user, "is_authenticated", False):
+        return False
+    if getattr(user, "is_staff", False) or getattr(user, "is_superuser", False):
+        return False
+    profile = getattr(user, "profile", None)
+    return bool(profile and profile.onboarding_state == "pending")
+
+
 def home_url_for(user):
-    """Where a signed-in user lands, according to their role."""
-    return reverse("adminpanel:home") if user.is_superuser else reverse("activities:home")
+    """Where a signed-in user lands, according to their role and onboarding state."""
+    if user.is_superuser:
+        return reverse("adminpanel:home")
+    if needs_onboarding(user):
+        return reverse("onboarding")
+    return reverse("activities:home")
 
 
 def get_client_ip(request):

@@ -1,0 +1,18 @@
+<div class="field pref-field{% if pform.interests.errors %} has-error{% endif %}">
+  <span class="pref-label" id="pref-interests-label">What do you enjoy?</span>
+  <p class="help" id="pref-interests-help">Pick up to 5.
+    <span data-interest-count>{{ pform.selected_interests|length }} of 5 selected</span>
+  </p>
+  <div class="pref-cards" role="group" aria-labelledby="pref-interests-label"
+       aria-describedby="pref-interests-help" data-interest-cards>
+    {% for key, label in pform.interests.field.choices %}
+      <label class="pref-card">
+        <input type="checkbox" name="interests" value="{{ key }}"
+               data-interest-box {% if key in pform.selected_interests %}checked{% endif %}>
+        <svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>
+        <span>{{ label }}</span>
+      </label>
+    {% endfor %}
+  </div>
+  {% for error in pform.interests.errors %}<p class="error-text" role="alert">{{ error }}</p>{% endfor %}
+</div>

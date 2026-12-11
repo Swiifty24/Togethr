@@ -54,6 +54,8 @@ hard-coded in settings. Start MySQL before `create_database` and `migrate`.
 ## Pages
 - `/` public landing page; logged-in users land on Home (`/home/` style activities).
 - `/accounts/` registration, email verification, login, password reset.
+- `/onboarding/` three optional preference questions after a new account logs in
+  (skippable; the same questions are editable in Settings).
 - `/account/` profile, settings, notifications (logged in).
 - `/` (activities) Home discovery, My Activities, Create/Edit/Cancel, Details,
   Participants, Invitations, Calendar (logged in).

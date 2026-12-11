@@ -7,10 +7,11 @@ from django.core.validators import MinLengthValidator
 from django.conf import settings
 from django.template import loader
 
+from activities.choices import BUDGET_CHOICES, GROUP_SIZE_CHOICES, INTERESTS, SETTING_CHOICES, SLOTS
+
 from .models import User
 from .services import is_login_locked
 from .utils import get_client_ip
-
 
 class StyledFormMixin:
     """Adds Togethr's CSS classes to every widget."""
@@ -247,3 +248,78 @@ class PasswordResetConfirmForm(StyledFormMixin, SetPasswordForm):
         self.style_fields()
         self.fields["new_password1"].widget.attrs["data-password-input"] = ""
         self.fields["new_password2"].widget.attrs["data-password-confirm"] = ""
+
+ONBOARDING_STEP_FIELDS = {
+    1: ("interests",),
+    2: ("location", "setting_preference", "budget", "usual_time"),
+    3: ("group_size", "use_in_suggestions"),
+}
+
+
+class OnboardingPreferencesForm(StyledFormMixin, forms.Form):
+    """One set of questions, shared by the onboarding wizard and Settings."""
+
+    MAX_INTERESTS = 5
+
+    interests = forms.MultipleChoiceField(
+        label="What do you enjoy?", choices=INTERESTS, required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+    location = forms.CharField(
+        label="Favorite places or areas", max_length=100, required=False,
+        widget=forms.TextInput(attrs={"placeholder": "e.g. Quezon City, nearby cafes", "data-geo-input": ""}),
+    )
+    setting_preference = forms.ChoiceField(
+        label="Preferred setting", required=False,
+        choices=[("", "No preference")] + list(SETTING_CHOICES),
+    )
+    budget = forms.ChoiceField(
+        label="Budget per person", required=False,
+        choices=[("", "Not sure")] + list(BUDGET_CHOICES),
+    )
+    usual_time = forms.ChoiceField(
+        label="Usual time of day", required=False,
+        choices=[("", "Varies")] + list(SLOTS),
+    )
+    group_size = forms.ChoiceField(
+        label="Who do you usually hang out with?", required=False,
+        choices=[("", "Not sure")] + list(GROUP_SIZE_CHOICES),
+    )
+    use_in_suggestions = forms.BooleanField(
+        label="Use my answers for activity suggestions", required=False, initial=True,
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        profile = user.profile
+        kwargs.setdefault("initial", {
+            "interests": profile.interests or [],
+            "location": profile.location,
+            "setting_preference": profile.setting_preference or "",
+            "budget": profile.budget or "",
+            "usual_time": profile.usual_time or "",
+            "group_size": profile.group_size or "",
+            "use_in_suggestions": profile.use_in_suggestions,
+        })
+        super().__init__(*args, **kwargs)
+        self.style_fields()
+        self.fields["interests"].widget.attrs["class"] = "pref-checks"
+
+    @property
+    def selected_interests(self):
+        return set(self["interests"].value() or [])
+
+    def clean_interests(self):
+        chosen = self.cleaned_data.get("interests") or []
+        ordered = [key for key, _ in INTERESTS if key in chosen]  # allowed keys only, stable order
+        if len(ordered) > self.MAX_INTERESTS:
+            raise ValidationError(f"Pick up to {self.MAX_INTERESTS} interests.")
+        return ordered
+
+    def save(self, step):
+        """Save only the fields shown on this step, so later steps are not blanked."""
+        fields = ONBOARDING_STEP_FIELDS[step]
+        profile = self.user.profile
+        for name in fields:
+            setattr(profile, name, self.cleaned_data[name])
+        profile.save(update_fields=list(fields))

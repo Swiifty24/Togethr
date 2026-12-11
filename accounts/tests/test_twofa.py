@@ -17,6 +17,10 @@ def make_user(username="sam", enabled=False):
     user.email_verified = True
     user.is_active = True
     user.save(update_fields=["email_verified", "is_active"])
+    # Keep these tests about two-step sign-in; onboarding has its own tests.
+    profile = user.profile
+    profile.onboarding_state = "done"
+    profile.save(update_fields=["onboarding_state"])
     if enabled:
         profile = user.profile
         profile.two_factor_enabled = True

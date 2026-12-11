@@ -152,10 +152,16 @@ def home(request):
     )
     query = request.GET.copy()
     query.pop("page", None)
+    profile = request.user.profile
     return render(request, "activities/home.html", {
         "filters": filters, "filters_active": filters.is_bound and filters.is_active,
         "categories": Category.objects.all(), "page": page, "upcoming": upcoming, "suggested": suggested,
         "querystring": query.urlencode(),
+        # Calm nudge until the onboarding questions are answered; staff never see it.
+        "show_onboarding_reminder": (
+            not request.user.is_staff and not request.user.is_superuser
+            and profile.onboarding_state != "done"
+        ),
     })
 
 

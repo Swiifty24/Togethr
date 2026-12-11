@@ -1,6 +1,16 @@
 {% extends "base_app.html" %}
 {% block title %}Home · {{ SITE_NAME }}{% endblock %}
 {% block content %}
+{% if show_onboarding_reminder %}
+<section class="card onboarding-reminder" aria-labelledby="onboarding-reminder-title">
+  <div>
+    <h2 id="onboarding-reminder-title">Finish your preferences</h2>
+    <p>Answer 3 quick questions so activity suggestions fit you better. Nobody sees your individual answers.</p>
+  </div>
+  <a class="btn btn-secondary" href="{% url 'onboarding' %}">Continue setup</a>
+</section>
+{% endif %}
+
 <section class="welcome" aria-labelledby="welcome-title">
   <div class="welcome-text">
     <h1 id="welcome-title">Welcome back, {{ user.get_short_name }}!</h1>

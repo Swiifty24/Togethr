@@ -44,6 +44,12 @@ GROUP_SIZE_CHOICES = [
     ("size_large", "Large · 9+ people"),
 ]
 
+SETTING_CHOICES = [
+    ("indoor", "Indoor"),
+    ("outdoor", "Outdoor"),
+    ("both", "Both"),
+]
+
 # Tuple views for callers that only need the keys (for example ml/).
 INTEREST_KEYS = tuple(key for key, _ in INTERESTS)
 BUDGET_KEYS = tuple(key for key, _ in BUDGET_CHOICES)

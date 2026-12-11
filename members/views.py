@@ -16,7 +16,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from accounts.forms import VerificationCodeForm
+from accounts.forms import OnboardingPreferencesForm, VerificationCodeForm, ONBOARDING_STEP_FIELDS
 from accounts.models import ActivityLog, Notification, User
 from accounts.services import (
     EmailSendError, ResendThrottled, VerificationError,
@@ -156,6 +156,7 @@ def _render_settings(request, form=None, twofa_form=None, test_code_form=None, *
         "deletion_error": "",
         "deletion_blocked_activities": [],
         "use_in_suggestions": bool(getattr(request.user.profile, "use_in_suggestions", True)),
+        "preferences_form": OnboardingPreferencesForm(user=request.user),
     }
     context.update(extra)
     return render(request, "members/settings.html", context)
@@ -168,6 +169,24 @@ def settings_view(request):
     privacy_action = request.POST.get("privacy_action") if request.method == "POST" else None
 
     # Privacy preferences and account deletion are independent POSTs; never fall through to password change.
+    if request.method == "POST" and privacy_action == "preferences":
+        preferences_form = OnboardingPreferencesForm(request.POST, user=request.user)
+        if preferences_form.is_valid():
+            for step in ONBOARDING_STEP_FIELDS:
+                preferences_form.save(step)
+            profile = request.user.profile
+            if profile.onboarding_state != "done":
+                profile.onboarding_state = "done"
+                profile.save(update_fields=["onboarding_state"])
+            log_activity(ActivityLog.PROFILE_UPDATED, user=request.user, request=request,
+                         description="Activity preferences updated")
+            messages.success(request, "Your preferences are saved.")
+            return redirect(reverse("members:settings") + "#settings-privacy")
+        return _render_settings(
+            request, form=ChangePasswordForm(request.user), twofa_form=TwoFactorToggleForm(request.user),
+            active_tab="privacy", preferences_form=preferences_form,
+        )
+
     if request.method == "POST" and privacy_action == "suggestions":
         profile = request.user.profile
         profile.use_in_suggestions = request.POST.get("use_in_suggestions") in ("1", "on", "true", "yes")

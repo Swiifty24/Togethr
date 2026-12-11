@@ -6,7 +6,7 @@ from django.contrib.auth.models import UserManager as DjangoUserManager
 from django.db import models
 from django.utils import timezone
 
-from activities.choices import BUDGET_CHOICES, GROUP_SIZE_CHOICES
+from activities.choices import BUDGET_CHOICES, GROUP_SIZE_CHOICES, SETTING_CHOICES, SLOTS
 
 
 class UserManager(DjangoUserManager):
@@ -108,6 +108,13 @@ class Profile(models.Model):
     budget = models.CharField(max_length=20, choices=BUDGET_CHOICES, blank=True, default="")
     group_size = models.CharField(max_length=20, choices=GROUP_SIZE_CHOICES, blank=True, default="")
     use_in_suggestions = models.BooleanField(default=True)  # share aggregate preferences for activity ideas
+    # Set-up wizard state: "pending" until the user finishes or skips, then locked.
+    onboarding_state = models.CharField(
+        max_length=10, default="pending",
+        choices=[("pending", "Pending"), ("skipped", "Skipped"), ("done", "Done")],
+    )
+    setting_preference = models.CharField(max_length=10, choices=SETTING_CHOICES, blank=True, default="both")
+    usual_time = models.CharField(max_length=20, choices=SLOTS, blank=True, default="")
 
     def __str__(self):
         return f"Profile of {self.user.username}"

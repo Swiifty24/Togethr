@@ -1,0 +1,75 @@
+{% extends "base_app.html" %}
+{% load static %}
+{% block title %}Set up your preferences · {{ SITE_NAME }}{% endblock %}
+
+{% block extra_css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/onboarding.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="onboarding-layout">
+  <div class="page-head">
+    <div>
+      <h1>Let's make suggestions fit you</h1>
+      <p class="muted">Three quick questions. You can skip or change your answers anytime.</p>
+    </div>
+  </div>
+
+  <form method="post" class="card form-card onboarding-form" data-onboarding
+        data-start-step="{{ step }}" data-total-steps="{{ total_steps }}" novalidate>
+    {% csrf_token %}
+    {% if pform.non_field_errors %}
+      <div class="alert alert-error" role="alert">
+        {% for error in pform.non_field_errors %}<span>{{ error }}</span>{% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="step-progress" data-step-progress role="progressbar" aria-label="Setup progress"
+         aria-valuemin="1" aria-valuemax="{{ total_steps }}" aria-valuenow="{{ step }}">
+      <p class="step-count" data-step-count aria-live="polite">Step {{ step }} of {{ total_steps }}</p>
+      <div class="step-track" aria-hidden="true"><span data-step-bar></span></div>
+      <ol class="step-names" aria-label="Steps">
+        <li class="{% if step == 1 %}is-active{% endif %}" data-step-name="1"{% if step == 1 %} aria-current="step"{% endif %}>What you enjoy</li>
+        <li class="{% if step == 2 %}is-active{% endif %}" data-step-name="2"{% if step == 2 %} aria-current="step"{% endif %}>Places and budget</li>
+        <li class="{% if step == 3 %}is-active{% endif %}" data-step-name="3"{% if step == 3 %} aria-current="step"{% endif %}>Your circle</li>
+      </ol>
+    </div>
+
+    <fieldset class="step" data-step="1">
+      <legend class="sr-only">Step 1: What do you enjoy?</legend>
+      <h2 class="step-title">What do you enjoy?</h2>
+      <p class="step-hint">Choose up to 5 categories that sound fun to you.</p>
+      {% include "includes/preferences/_interests.html" %}
+    </fieldset>
+
+    <fieldset class="step" data-step="2">
+      <legend class="sr-only">Step 2: Places, setting, budget and time</legend>
+      <h2 class="step-title">Where, when and how much?</h2>
+      <p class="step-hint">These help us pick plans that are easy for you to say yes to.</p>
+      {% include "includes/preferences/_places.html" %}
+    </fieldset>
+
+    <fieldset class="step" data-step="3">
+      <legend class="sr-only">Step 3: Your circle and suggestions</legend>
+      <h2 class="step-title">Who do you usually hang out with?</h2>
+      <p class="step-hint">One last question, then you're done.</p>
+      {% include "includes/preferences/_people.html" %}
+    </fieldset>
+
+    <div class="onboarding-actions">
+      <button type="button" class="btn btn-secondary" data-step-back hidden>Back</button>
+      <button type="submit" class="btn btn-primary" name="step" value="{{ step }}" data-step-next>
+        {% if step == total_steps %}Finish{% else %}Continue{% endif %}
+      </button>
+      <button type="submit" class="btn btn-ghost onboarding-skip" name="action" value="skip" formnovalidate>
+        Skip for now
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/onboarding.js' %}" defer></script>
+{% endblock %}

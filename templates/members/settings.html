@@ -121,6 +121,17 @@
         <button type="submit" class="btn btn-secondary btn-sm">Save preference</button>
       </form>
 
+      <form method="post" class="onboarding-inline" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="privacy_action" value="preferences">
+        <h3>Your activity preferences</h3>
+        <p class="muted small">These answers power group suggestions. Nobody sees your individual answers.</p>
+        {% include "includes/preferences/_interests.html" with pform=preferences_form %}
+        {% include "includes/preferences/_places.html" with pform=preferences_form %}
+        {% include "includes/preferences/_people.html" with pform=preferences_form %}
+        <button type="submit" class="btn btn-primary btn-sm">Save preferences</button>
+      </form>
+
       <div class="settings-privacy-note">
         <h3>How we use your preferences</h3>
         <p>Preferences are only used for activity suggestions. Nobody sees your individual choices.</p>

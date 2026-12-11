@@ -3,6 +3,7 @@ import smtplib
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
@@ -15,15 +16,17 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .decorators import anonymous_required
 from .forms import (
-    LoginForm, PasswordResetConfirmForm, PasswordResetRequestForm, RegistrationForm, VerificationCodeForm,
-    identifier_taken,
+    LoginForm, OnboardingPreferencesForm, PasswordResetConfirmForm, PasswordResetRequestForm,
+    RegistrationForm, VerificationCodeForm, ONBOARDING_STEP_FIELDS, identifier_taken,
 )
 from .models import ActivityLog, Notification, User
 from .services import (
     EmailSendError, ResendThrottled, VerificationError, internet_available, issue_verification_code,
     log_activity, notify, password_reset_throttled, resend_wait_seconds, verify_code,
 )
-from .utils import clear_twofa, get_client_ip, home_url_for, mask_email, pending_twofa, start_twofa
+from .utils import (
+    clear_twofa, get_client_ip, home_url_for, mask_email, pending_twofa, start_twofa,
+)
 
 PENDING_SESSION_KEY = "pending_verification_user_id"
 
@@ -433,3 +436,70 @@ class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
 
 class PasswordResetCompleteView(auth_views.PasswordResetCompleteView):
     template_name = "accounts/password_reset_complete.html"
+
+# --------------------------------------------------------------------------
+# Onboarding: three short questions after registration
+# --------------------------------------------------------------------------
+ONBOARDING_TOTAL_STEPS = 3
+
+
+def _onboarding_step(raw):
+    try:
+        step = int(raw)
+    except (TypeError, ValueError):
+        return 1
+    return min(max(step, 1), ONBOARDING_TOTAL_STEPS)
+
+
+def _first_error_step(form, fallback):
+    """Reopen the step that actually holds an invalid answer."""
+    for step in sorted(ONBOARDING_STEP_FIELDS):
+        if any(form[name].errors for name in ONBOARDING_STEP_FIELDS[step]):
+            return step
+    return fallback
+
+
+@login_required
+@never_cache
+def onboarding(request):
+    """Three-step preferences wizard; every step offers a visible Skip."""
+    if request.user.is_staff or request.user.is_superuser:
+        return redirect(home_url_for(request.user))
+    if request.user.profile.onboarding_state == "done":
+        return redirect(home_url_for(request.user))
+
+    step = 1
+    if request.method == "POST":
+        step = _onboarding_step(request.POST.get("step"))
+        if request.POST.get("action") == "skip":
+            profile = request.user.profile
+            profile.onboarding_state = "skipped"
+            profile.save(update_fields=["onboarding_state"])
+            log_activity(ActivityLog.PROFILE_UPDATED, user=request.user, request=request,
+                         description="Skipped the onboarding questions")
+            messages.info(request, "No problem. You can answer these questions anytime from Settings.")
+            return redirect("activities:home")
+
+        form = OnboardingPreferencesForm(request.POST, user=request.user)
+        if form.is_valid():
+            form.save(step)
+            if step >= ONBOARDING_TOTAL_STEPS:
+                profile = request.user.profile
+                profile.onboarding_state = "done"
+                profile.save(update_fields=["onboarding_state"])
+                log_activity(ActivityLog.PROFILE_UPDATED, user=request.user, request=request,
+                             description="Finished the onboarding questions")
+                messages.success(request, "Saved. We'll use this to suggest activities your group might like.")
+                return redirect("activities:home")
+            step += 1
+        else:
+            step = _first_error_step(form, step)
+    else:
+        form = OnboardingPreferencesForm(user=request.user)
+
+    return render(request, "accounts/onboarding.html", {
+        "pform": form,
+        "step": step,
+        "total_steps": ONBOARDING_TOTAL_STEPS,
+        "interests": form.fields["interests"].choices,
+    })
